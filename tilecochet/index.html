@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tilecochet: a friend has challenged you</title>
+<meta name="description" content="Clear the same board faster. Plays right here, no download needed.">
+<meta property="og:title" content="Tilecochet: can you beat my score?"><meta property="og:description" content="Clear the same board faster. Plays right here, no download needed.">
+<meta property="og:image" content="https://polatkanorhan-ctrl.github.io/tilecochet-privacy/store/tilecochet/v12-feature.png"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<style>
+/* Paper cut-out look: cream paper, ink outlines, hard offset shadows. The paper tint changes with the world;
+   the tile colours stay the same everywhere so the directions always read the same way.
+   Layout: one screen, column — status bar, square board, two controls. */
+:root{
+  color-scheme: light;
+  --sea:#f4e9d2; --board:#fffaf0; --cell:#efe2c6; --ink:#17171c; --muted:#5d574c; --paper:#fffaf0;
+  --up:#ffc21f; --right:#ff6542; --down:#2fc98f; --left:#3fa9ff; --mirror:#fffaf0; --heart:#ff5a4d;
+  --gateA:#a06bff; --gateB:#ff5fb0;
+  --display:"Archivo Black","Arial Black",system-ui,sans-serif; --body:"DM Sans",system-ui,sans-serif;
+}
+@font-face{font-family:"Archivo Black";src:url(fonts/ArchivoBlack.ttf);font-weight:100 900;font-display:block}
+@font-face{font-family:"DM Sans";src:url(fonts/DMSans.ttf);font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--sea);color:var(--ink);font-family:var(--body);display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;user-select:none;-webkit-user-select:none;touch-action:manipulation;transition:background-color .4s}
+header{width:min(100%,520px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:800;font-size:28px;line-height:1;margin:0;letter-spacing:.2px}
+.status{display:flex;align-items:center;gap:10px;font-weight:700}
+.level{font-family:var(--display);font-size:20px;background:var(--board);padding:4px 14px;border-radius:999px;white-space:nowrap}
+.timer{font-variant-numeric:tabular-nums;min-width:74px;text-align:center}
+.timer.low{background:var(--heart);color:#2a0a10}
+.hearts{display:flex;gap:4px}
+.hearts svg{width:22px;height:22px;fill:var(--heart);transition:opacity .2s,transform .2s}
+.hearts svg.lost{opacity:.18;transform:scale(.8)}
+.how{width:min(100%,520px);margin:0;color:var(--muted);font-size:15px;line-height:1.35}
+.stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.board{position:relative;width:min(100%,520px,calc(100vh - 250px));min-width:240px;aspect-ratio:1;background:var(--board);border-radius:22px;padding:10px;transition:background-color .4s}
+.grid{position:relative;width:100%;height:100%}
+.cellbg{position:absolute;padding:3px}
+.cellbg::before{content:"";display:block;width:100%;height:100%;background:var(--cell);border-radius:10px}
+.mirror,.stone,.gate{position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.mirror i{display:block;width:118%;height:9%;min-height:5px;background:var(--mirror);border-radius:99px;box-shadow:0 0 0 3px var(--board)}
+.mirror.fwd i{transform:rotate(-45deg)} .mirror.back i{transform:rotate(45deg)}
+.stone{padding:5px}
+.stone i{display:block;width:100%;height:100%;border-radius:10px;background:rgba(4,12,18,.62);box-shadow:inset 0 3px 0 rgba(255,255,255,.07),inset 0 -5px 0 rgba(0,0,0,.35)}
+.gate i{display:block;width:64%;height:64%;border-radius:50%;border:4px solid var(--gc);box-shadow:0 0 12px var(--gc),inset 0 0 10px var(--gc);animation:gate 2.4s ease-in-out infinite}
+.gate.a{--gc:var(--gateA)} .gate.b{--gc:var(--gateB)}
+@keyframes gate{50%{transform:scale(.84);opacity:.75}}
+.tile{position:absolute;padding:5px;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tile span{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:12px;background:var(--tc);box-shadow:inset 0 -5px 0 rgba(0,0,0,.18)}
+.tile svg{width:56%;height:56%;fill:none;stroke:var(--sea);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.tile.U{--tc:var(--up)} .tile.R{--tc:var(--right)} .tile.D{--tc:var(--down)} .tile.L{--tc:var(--left)}
+.tile.R svg{transform:rotate(90deg)} .tile.D svg{transform:rotate(180deg)} .tile.L svg{transform:rotate(270deg)}
+.tile:focus-visible span{outline:3px solid var(--ink);outline-offset:2px}
+.tile.hint span{animation:pulse .7s ease-in-out 3}
+.tile.shake{animation:shake .32s}
+.tile.locked span{filter:grayscale(.85) brightness(1.02)}
+.tile .lk{position:absolute;top:0;right:0;min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:var(--ink);color:var(--paper);font-family:var(--display);font-weight:800;font-size:14px;line-height:22px;text-align:center;display:none}
+.tile.locked .lk{display:block}
+.tile.open span{animation:pulse .5s ease-out 1}
+/* Tile styles the player unlocks with stars. */
+[data-style=pebble] .tile span{border-radius:50%}
+[data-style=gem] .tile span{border-radius:0;clip-path:polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)}
+[data-style=neon] .tile span{background:#0a1a24;box-shadow:inset 0 0 0 3px var(--tc),0 0 12px var(--tc)}
+[data-style=neon] .tile svg{stroke:var(--tc)}
+@keyframes pulse{50%{transform:scale(1.14);box-shadow:0 0 0 5px var(--ink)}}
+@keyframes shake{25%{transform:translateX(-6%)}75%{transform:translateX(6%)}}
+.controls{width:min(100%,520px);display:flex;gap:12px}
+.controls button{flex:1;font-family:var(--display);font-weight:600;font-size:17px;white-space:nowrap;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:14px;padding:10px 12px;cursor:pointer}
+.controls button:hover{border-color:var(--muted)} .controls button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.controls button:disabled{opacity:.4;cursor:default}
+.note{margin:0;color:var(--muted);font-size:13px;text-align:center;min-height:17px}
+.overlay{position:absolute;inset:0;border-radius:22px;background:rgba(8,22,31,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;overflow:hidden}
+.overlay.show{display:flex}
+.overlay h2{font-family:var(--display);font-weight:800;font-size:32px;margin:0;text-wrap:balance}
+.stars{font-size:38px;line-height:1;color:var(--up);letter-spacing:8px}
+.stars .off{opacity:.22}
+.overlay p{margin:0;color:var(--muted);font-size:16px}
+.overlay button{position:relative;margin-top:8px;font-family:var(--display);font-weight:800;font-size:22px;color:var(--ink);background:var(--up);border:0;border-radius:14px;padding:10px 28px;cursor:pointer;box-shadow:inset 0 -5px 0 rgba(0,0,0,.18)}
+.overlay button.alt{font-size:17px;font-weight:600;color:var(--ink);background:var(--board);border:2px solid var(--cell);box-shadow:none;padding:8px 18px}
+.overlay button.alt[hidden]{display:none}
+.overlay button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.cf{position:absolute;top:-12px;width:9px;height:14px;border-radius:3px;pointer-events:none;animation:fall 1.5s ease-in forwards}
+@keyframes fall{to{transform:translateY(560px) rotate(520deg);opacity:0}}
+[hidden]{display:none!important}
+.screen{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:14px}
+.nav{font-family:var(--display);font-weight:800;font-size:20px;line-height:1;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:12px;padding:8px 14px;cursor:pointer}
+.nav:focus-visible,.menu button:focus-visible,.lv:focus-visible,.pager button:focus-visible,.opts button:focus-visible,.card button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.home{justify-content:center;gap:14px;overflow-y:auto}
+.home h1{font-size:44px}
+.tag{margin:-6px 0 0;color:var(--muted);font-size:16px;text-align:center}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{font-family:var(--display);font-weight:600;font-size:16px;background:var(--board);border-radius:999px;padding:5px 14px}
+.chip b{color:var(--up)}
+.menu{width:min(100%,360px);display:flex;flex-direction:column;gap:10px}
+.menu button{font-family:var(--display);font-weight:600;font-size:19px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:16px;padding:12px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+.menu button small{font-family:var(--body);font-weight:700;font-size:14px;color:var(--muted);text-align:right}
+.menu button.main{font-weight:800;font-size:26px;color:var(--ink);background:var(--up);border:0;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18);padding:15px 20px}
+.menu button.main small{color:var(--ink);opacity:.75}
+.menu button.done small{color:var(--down)}
+.opts,.links{width:min(100%,360px);display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.opts button{flex:1;font-family:var(--display);font-weight:600;font-size:15px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:12px;padding:8px 6px;cursor:pointer;white-space:nowrap}
+.opts button small{display:block;font-family:var(--body);font-weight:700;font-size:12px;color:var(--muted)}
+.links button{font-family:var(--display);font-weight:600;font-size:14px;color:var(--muted);background:none;border:2px solid var(--cell);border-radius:999px;padding:5px 13px;cursor:pointer}
+.links button:focus-visible,.sheet button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.lvgrid{width:min(100%,520px);display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.lv{aspect-ratio:1;font-family:var(--display);font-weight:800;font-size:20px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
+.lv i{font-style:normal;font-size:11px;letter-spacing:1px;color:var(--up);height:12px}
+.lv i s{text-decoration:none;opacity:.22}
+.lv.cur{background:var(--up);color:var(--ink);border-color:var(--up)}
+.lv:disabled{opacity:.35;cursor:default}
+.pager{width:min(100%,520px);display:flex;align-items:center;justify-content:space-between;gap:12px;font-family:var(--display);font-weight:600;font-size:17px}
+.pager button{font-family:var(--display);font-weight:800;font-size:20px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:12px;padding:8px 18px;cursor:pointer}
+.pager button:disabled{opacity:.35;cursor:default}
+.cards{width:min(100%,520px);display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.card{display:flex;align-items:center;gap:12px;background:var(--board);border:2px solid var(--cell);border-radius:16px;padding:12px 14px}
+.card.on{border-color:var(--up)}
+.card b{flex:1;font-family:var(--display);font-weight:800;font-size:19px}
+.card b small{display:block;font-family:var(--body);font-weight:600;font-size:13px;color:var(--muted);line-height:1.3;margin-top:2px}
+.sheet .cards{width:100%}.sheet .card{background:var(--sea)}
+.pvrow{display:flex;gap:2px}
+.pvrow .tile{position:relative;width:40px;height:40px;padding:3px;cursor:default}
+.card button{font-family:var(--display);font-weight:800;font-size:16px;color:var(--ink);background:var(--up);border:0;border-radius:12px;padding:8px 14px;cursor:pointer;min-width:84px}
+.card button:disabled{color:var(--muted);background:var(--sea);cursor:default}
+.card button{flex-shrink:0}.card b{min-width:0}
+@media (max-width:400px){.pvrow .tile{width:32px;height:32px}.card{gap:8px;padding:10px}.card button{min-width:68px;padding:8px 10px}.card b{font-size:17px}}
+.modal{position:fixed;inset:0;background:rgba(6,18,26,.88);display:flex;align-items:center;justify-content:center;padding:18px;z-index:10}
+.sheet{width:min(100%,420px);max-height:100%;overflow:auto;background:var(--board);border:2px solid var(--cell);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.sheet h2{font-family:var(--display);font-weight:800;font-size:28px;margin:0}
+.sheet p{margin:0;color:var(--muted);font-size:16px;line-height:1.4}
+.sheet ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px;line-height:1.4}
+.sheet ol b{color:var(--up)}
+.sheet .row{display:flex;gap:10px;margin-top:6px}
+.sheet .row button{flex:1;font-family:var(--display);font-weight:800;font-size:19px;color:var(--ink);background:var(--up);border:0;border-radius:14px;padding:10px 14px;cursor:pointer;box-shadow:inset 0 -5px 0 rgba(0,0,0,.18)}
+.sheet .row button.alt{font-weight:600;color:var(--ink);background:var(--sea);border:2px solid var(--cell);box-shadow:none}
+.arrows{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.cellbg.dot{padding:0}.cellbg.dot::before{width:20%;height:20%;margin:40%;border-radius:50%}
+.arw{cursor:pointer;outline:none;--tc:var(--up);-webkit-tap-highlight-color:transparent}
+.arw.R{--tc:var(--right)}.arw.D{--tc:var(--down)}.arw.L{--tc:var(--left)}
+.arw .body{fill:none;stroke:var(--tc);stroke-width:.36;stroke-linecap:round;stroke-linejoin:round}
+.arw .head{fill:var(--tc);stroke:var(--tc);stroke-width:.1;stroke-linejoin:round}
+.arw .hit{fill:none;stroke:transparent;stroke-width:.96;stroke-linecap:round;stroke-linejoin:round;pointer-events:stroke}
+.arw:focus-visible .body{stroke:var(--ink)}.arw:focus-visible .head{fill:var(--ink);stroke:var(--ink)}
+.arw.hint .body{animation:glowS .7s ease-in-out 3}.arw.hint .head{animation:glowH .7s ease-in-out 3}
+.arw.bad .body{stroke:var(--heart)}.arw.bad .head{fill:var(--heart);stroke:var(--heart)}
+@keyframes glowS{50%{stroke:var(--paper);stroke-width:.52}}
+@keyframes glowH{50%{fill:var(--paper);stroke:var(--paper)}}
+.calnav{width:min(100%,420px);display:flex;align-items:center;justify-content:space-between;gap:12px;font-family:var(--display);font-weight:800;font-size:20px;text-transform:capitalize}
+.calnav button{font-family:var(--display);font-weight:800;font-size:20px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:12px;padding:6px 16px;cursor:pointer}
+.calnav button:disabled{opacity:.35;cursor:default}
+.calgrid{width:min(100%,420px);display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.calgrid span{text-align:center;color:var(--muted);font-weight:700;font-size:13px;text-transform:uppercase}
+.day{aspect-ratio:1;font-family:var(--display);font-weight:800;font-size:17px;color:var(--ink);background:var(--board);border:2px solid var(--cell);border-radius:12px;cursor:pointer;padding:0}
+.day.done{background:var(--down);border-color:var(--down);color:var(--ink)}
+.day.cur{border-color:var(--up)}
+.day:disabled{opacity:.3;cursor:default}
+.day:focus-visible,.calnav button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+/* ---------- paper theme ---------- */
+body{background:radial-gradient(rgba(23,23,28,.13) 1.3px,transparent 1.6px) 0 0/16px 16px,var(--sea)}
+.how,.note,.tag{font-weight:600}
+.level,.chip{background:var(--ink);color:var(--paper);border-radius:6px}
+.chip b{color:var(--up)}
+.timer.low{background:var(--heart);color:var(--ink)}
+.hearts svg{stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;overflow:visible}
+.board{border:3px solid var(--ink);border-radius:10px;box-shadow:7px 7px 0 var(--ink);padding:8px}
+.board.dark{background:var(--ink)}
+.board.dark .cellbg.dot::before{background:#4c4c58}
+.board.dark .arw:focus-visible .body{stroke:var(--paper)}.board.dark .arw:focus-visible .head{fill:var(--paper);stroke:var(--paper)}
+.cellbg::before{border-radius:4px}
+.mirror i{background:var(--mirror);border:2.500px solid var(--ink);box-shadow:none;height:13%;min-height:8px}
+.stone i{background:var(--ink);box-shadow:none;border-radius:6px}
+.gate i{box-shadow:0 0 0 2.500px var(--ink),inset 0 0 0 2.500px var(--ink)}
+.tile span{border:2.500px solid var(--ink);border-radius:8px;box-shadow:2.500px 2.500px 0 var(--ink)}
+.tile svg{stroke:var(--ink);stroke-width:3.600}
+[data-style=gem] .tile{filter:drop-shadow(2.500px 2.500px 0 var(--ink))}
+[data-style=gem] .tile span{border:0;box-shadow:none;background:var(--ink)}
+[data-style=gem] .tile span::before{content:"";position:absolute;inset:2.500px;background:var(--tc);clip-path:polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)}
+[data-style=gem] .tile svg{position:relative}
+[data-style=neon] .tile span{background:var(--ink);box-shadow:inset 0 0 0 3px var(--tc),2.500px 2.500px 0 var(--tc)}
+/* Tile styles bought with coins. */
+[data-style=candy] .tile span{border-radius:14px;background:repeating-linear-gradient(45deg,rgba(255,255,255,.42) 0 6px,transparent 6px 12px),var(--tc)}
+[data-style=night] .tile span{background:radial-gradient(circle at 24% 28%,#fff 0 1.200px,transparent 1.700px),radial-gradient(circle at 74% 66%,#fff 0 1px,transparent 1.500px),radial-gradient(circle at 62% 20%,#fff 0 .8px,transparent 1.300px),#20244a;border-color:var(--tc);box-shadow:2.500px 2.500px 0 var(--tc)}
+[data-style=night] .tile svg{stroke:var(--tc)}
+.coin{width:1em;height:1em;vertical-align:-.14em;fill:var(--up);stroke:var(--ink);stroke-width:2.400;stroke-linecap:round;flex-shrink:0}
+.card.deal{background:#e3d4ff}
+.shophead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet .note{min-height:0}
+#fixBtn{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;justify-content:space-between;background:#ffd9d2;padding:9px 12px}
+#fixBtn small{display:flex;align-items:center;gap:4px;font-family:var(--display);font-size:15px;color:var(--ink)}
+.card button .coin,.overlay button .coin{margin-left:3px}
+.menu button,.opts button,.controls button,.nav,.pager button,.calnav button,.lv,.day,.card,.overlay button.alt,.sheet .row button.alt,.links button{color:var(--ink);background:var(--paper);border:2.500px solid var(--ink);border-radius:8px;box-shadow:4px 4px 0 var(--ink)}
+.opts button,.lv,.day,.links button,.calnav button{box-shadow:3px 3px 0 var(--ink)}
+.menu button:active,.opts button:active,.controls button:active,.nav:active,.pager button:active,.calnav button:active,.lv:active,.day:active,.overlay button:active,.sheet .row button:active,.card button:active,.links button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.controls button:hover{border-color:var(--ink)}
+.menu button.main,.overlay button,.sheet .row button,.card button{color:var(--ink);background:var(--up);border:2.500px solid var(--ink);border-radius:8px;box-shadow:4px 4px 0 var(--ink)}
+.menu button.main{border-width:3px;box-shadow:6px 6px 0 var(--ink)}
+.menu button small,.opts button small{color:#3a362f}
+.menu button.done small{color:var(--ink)}
+.card{box-shadow:4px 4px 0 var(--ink)}
+.card.on{background:#ffe9a6;border-color:var(--ink)}
+.card button:disabled{color:var(--muted);background:var(--cell);box-shadow:none;transform:none}
+.sheet .card{background:var(--paper)}
+.lv i{color:#d98a00}.lv.cur{background:var(--up);border-color:var(--ink)}.lv.cur i{color:var(--ink)}
+.day.done{background:var(--down);border-color:var(--ink)}.day.cur{background:var(--up);border-color:var(--ink)}
+.overlay{border-radius:6px;background:rgba(255,250,240,.95)}
+.board.dark .overlay{background:rgba(23,23,28,.94);color:var(--paper)}.board.dark .overlay p{color:#cfc8ba}
+.stars{-webkit-text-stroke:1.500px var(--ink)}
+.modal{background:rgba(23,23,28,.62)}
+.sheet{background:var(--paper);border:3px solid var(--ink);border-radius:10px;box-shadow:7px 7px 0 var(--ink)}
+.sheet ol b{color:var(--ink);background:var(--up);padding:0 4px;border-radius:3px}
+.links button{color:var(--ink);border-radius:6px;font-size:13px;padding:5px 11px}
+.menu button#weekBtn{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;background:#ffd76b;padding:9px 12px}
+.menu button#weekBtn small{margin-left:auto;text-align:right}.menu #weekBtn .ic{margin:0}
+[data-style=gold] .tile span{border-radius:12px;box-shadow:inset 0 0 0 3px #fff3bf,2.500px 2.500px 0 #c98a00;border-color:var(--ink)}
+.cupbar{position:relative;width:min(100%,420px);height:22px;border:2.500px solid var(--ink);border-radius:6px;background:var(--paper);overflow:hidden}
+.cupbar i{display:block;height:100%;background:var(--up)}
+.cupbar s{position:absolute;top:0;bottom:0;width:2.500px;background:var(--ink)}
+.cups{width:min(100%,420px);display:flex;gap:8px}
+.cups div{flex:1;text-align:center;font-family:var(--display);font-size:13px;line-height:1.2;border:2.500px solid var(--ink);border-radius:8px;background:var(--cell);padding:7px 4px}
+.cups div small{display:block;font-family:var(--body);font-weight:700;font-size:13px}
+.cups .won:nth-child(1){background:#e9a56b}.cups .won:nth-child(2){background:#cfd6de}.cups .won:nth-child(3){background:var(--up)}
+.wk{width:min(100%,420px);display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.wk .day{aspect-ratio:auto;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.wk .day small{font-family:var(--body);font-weight:700;font-size:13px}
+#week{overflow-y:auto}
+#week,.home{width:calc(100% + 16px);margin:0 -8px;padding:0 8px 8px}
+#week .how{width:min(100%,420px)}
+.ovrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.overlay button.alt{font-size:15px;margin-top:4px;padding:7px 12px}
+@media (max-width:400px),(max-height:720px){.overlay{gap:6px;padding:12px}.overlay h2{font-size:25px}.stars{font-size:29px}.overlay p{font-size:15px;line-height:1.25}.overlay button{font-size:19px;padding:8px 22px;margin-top:4px}.overlay button.alt{font-size:14px;padding:6px 10px}}
+/* home */
+.home{gap:12px}
+.logo{display:flex;gap:6px;justify-content:center;margin-bottom:-2px}
+.logo .tile{position:relative;width:46px;height:46px;padding:3px;cursor:default}
+.logo .tile:nth-child(1){transform:rotate(-8deg) translateY(4px)}
+.logo .tile:nth-child(2){transform:rotate(4deg) translateY(-4px)}
+.logo .tile:nth-child(3){transform:rotate(-3deg) translateY(2px)}
+.logo .tile:nth-child(4){transform:rotate(9deg) translateY(-2px)}
+.home h1{font-size:42px;letter-spacing:-1px;transform:rotate(-2deg);background:var(--ink);color:var(--up);padding:6px 14px 8px;border-radius:6px;box-shadow:5px 5px 0 var(--right)}
+.tag{margin-top:2px}
+.chips{order:-1;width:min(100%,360px);justify-content:space-between;flex-wrap:nowrap}
+.chip{display:flex;align-items:center;gap:5px;font-size:15px;padding:5px 9px;white-space:nowrap}
+.chip svg{width:16px;height:16px;fill:var(--up)}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.menu button.main{grid-column:1/-1;flex-direction:column;justify-content:center;gap:0;text-align:center;font-size:30px;padding:10px 20px 12px}
+.menu button.main small{font-size:14px;opacity:1;color:#3a362f}
+.home .menu button:not(.main){flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;padding:10px 12px;font-size:16px;line-height:1.15;min-height:80px}
+.home .menu button:not(.main) small{text-align:left;font-size:13px}
+.menu .ic{width:26px;height:26px;margin-bottom:3px;flex-shrink:0}
+.ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.400;stroke-linecap:round;stroke-linejoin:round}
+#longBtn{background:#bfe3ff}#dailyBtn{background:#b9f0d6}#rushBtn{background:#ffc9b8}#levelsBtn{background:#ffe9a6}
+.opts button{font-size:13px;padding:6px 4px}
+.tools button{display:flex;flex-direction:column;align-items:center;gap:1px;white-space:normal;line-height:1.1;padding:6px 4px 7px}
+.tools .ic{width:20px;height:20px}
+.tools small{display:none}.tools #shopBtn small{display:block}
+#shopBtn{background:#e3d4ff}
+.home>.chips{margin-bottom:auto}.home>.note{margin-bottom:auto}
+.home{justify-content:safe center}
+#calTitle{font-size:22px}
+header h1{font-size:24px;min-width:0;text-align:center}
+@media (max-height:720px){.home{gap:9px}.logo .tile{width:38px;height:38px}.home h1{font-size:34px;padding:4px 12px 6px}.tag{font-size:14px}.menu{gap:10px}.menu button.main{font-size:25px;padding:7px 18px 9px}.home .menu button:not(.main){min-height:68px;padding:8px 10px}.menu .ic{width:22px;height:22px}.opts button{padding:5px 4px}}
+@media (max-height:690px){.logo{display:none}.home h1{margin-top:4px}}
+@media (prefers-reduced-motion:reduce){.tile.hint span,.tile.shake,.tile.open span{animation-duration:.01s}.gate i,.cf{animation:none}.cf{display:none}}
+</style>
+</head>
+<body>
+<main class="screen home" id="home">
+  <div class="logo" aria-hidden="true"><div class="tile L"><span><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg></span></div><div class="tile U"><span><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg></span></div><div class="tile R"><span><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg></span></div><div class="tile D"><span><svg viewBox="0 0 24 24"><path d="M12 20V5M5 11l7-7 7 7"/></svg></span></div></div>
+  <h1>Tilecochet</h1>
+  <p class="tag" id="tag"></p>
+  <div class="chips">
+    <div class="chip" id="chipStreak"></div>
+    <div class="chip" id="chipStars"></div>
+    <div class="chip" id="chipHints"></div>
+    <div class="chip" id="chipCoins"></div>
+  </div>
+  <div class="menu">
+    <button class="main" id="playBtn" type="button"><span id="playT"></span><small id="playSub"></small></button>
+    <button id="weekBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 3 5M17 6h3c0 3-1 5-3 5M12 14v4M8 20h8"/></svg></span><span id="weekT"></span><small id="weekSub"></small></button>
+    <button id="longBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18h8V8h7M16 5l3 3-3 3"/></svg></span><span id="longT"></span><small id="longSub"></small></button>
+    <button id="dailyBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></span><span id="dailyT"></span><small id="dailySub"></small></button>
+    <button id="rushBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7"/><path d="M12 14v-4M10 3h4"/></svg></span><span id="rushT"></span><small id="rushSub"></small></button>
+    <button id="levelsBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/></svg></span><span id="levelsT"></span><small id="levelsSub"></small></button>
+  </div>
+  <div class="menu" id="fixRow" hidden><button id="fixBtn" type="button"><span id="fixT"></span><small id="fixSub"></small></button></div>
+  <div class="opts tools">
+    <button id="stylesBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/></svg></span><span id="stylesT"></span><small id="stylesSub"></small></button>
+    <button id="helpBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17v.2"/></svg></span><span id="helpT"></span><small id="helpSub"></small></button>
+    <button id="shopBtn" type="button"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.200 11H6.200zM9 8V6a3 3 0 0 1 6 0v2"/></svg></span><span id="shopT"></span><small id="shopSub"></small></button>
+  </div>
+  <div class="opts">
+    <button id="soundBtn" type="button"><span id="soundT"></span><small id="soundSub"></small></button>
+    <button id="musicBtn" type="button"><span id="musicT"></span><small id="musicSub"></small></button>
+    <button id="langBtn" type="button"><span id="langT"></span><small id="langSub"></small></button>
+  </div>
+  <div class="links" id="links" hidden>
+    <button id="rateBtn" type="button"></button>
+    <button id="shareBtn" type="button"></button>
+    <button id="privacyBtn" type="button"></button>
+  </div>
+  <a id="gp" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.byadyge.tilecochet&amp;referrer=utm_source%3Dchallenge%26utm_medium%3Dweb" style="display:block;text-align:center;font:inherit;font-weight:800;color:var(--ink);padding:6px;text-underline-offset:3px"></a>
+  <p class="note" id="homeMsg" aria-live="polite"></p>
+</main>
+
+<main class="screen" id="levels" hidden>
+  <header>
+    <button class="nav" id="levelsBack" type="button">&larr;</button>
+    <h1 id="levelsTitle"></h1>
+    <div class="level" id="levelsStars"></div>
+  </header>
+  <div class="stage"><div class="lvgrid" id="lvgrid"></div></div>
+  <div class="pager">
+    <button id="pgPrev" type="button">&larr;</button>
+    <span id="pgText"></span>
+    <button id="pgNext" type="button">&rarr;</button>
+  </div>
+</main>
+
+<main class="screen" id="cal" hidden>
+  <header>
+    <button class="nav" id="calBack" type="button">&larr;</button>
+    <h1 id="calTitle"></h1>
+    <div class="level" id="calTrophy"></div>
+  </header>
+  <div class="calnav">
+    <button id="calPrev" type="button">&larr;</button>
+    <span id="calMonth"></span>
+    <button id="calNext" type="button">&rarr;</button>
+  </div>
+  <div class="calgrid" id="calgrid"></div>
+  <p class="how" id="calInfo"></p>
+  <div class="menu"><button class="main" id="calPlay" type="button"><span id="calPlayT"></span><small id="calPlaySub"></small></button></div>
+</main>
+
+<main class="screen" id="week" hidden>
+  <header>
+    <button class="nav" id="weekBack" type="button">&larr;</button>
+    <h1 id="weekTitle"></h1>
+    <div class="level" id="weekCups"></div>
+  </header>
+  <p class="how" id="weekLine"></p>
+  <div class="cupbar" id="cupbar" aria-hidden="true"></div>
+  <div class="cups" id="cups"></div>
+  <div class="wk" id="wk"></div>
+  <div class="menu"><button class="main" id="weekPlay" type="button"><span id="weekPlayT"></span><small id="weekPlaySub"></small></button></div>
+  <p class="how" id="weekInfo"></p>
+</main>
+
+<main class="screen" id="styles" hidden>
+  <header>
+    <button class="nav" id="stylesBack" type="button">&larr;</button>
+    <h1 id="stylesTitle"></h1>
+    <div class="level" id="stylesStars"></div>
+  </header>
+  <p class="how" id="stylesHow"></p>
+  <div class="cards" id="cards"></div>
+</main>
+
+<main class="screen" id="game" hidden>
+<header>
+  <button class="nav" id="gameBack" type="button">&larr;</button>
+  <div class="status">
+    <div class="level timer" id="timer" hidden></div>
+    <div class="hearts" id="hearts"></div>
+    <div class="level" id="level"></div>
+  </div>
+</header>
+<p class="how" id="how"></p>
+<div class="stage">
+  <div class="board">
+    <div class="grid" id="grid"></div>
+    <div class="overlay" id="overlay" role="dialog" aria-live="polite">
+      <div class="stars" id="ovStars" aria-hidden="true"></div><h2 id="ovTitle"></h2><p id="ovText"></p><button id="ovBtn" type="button"></button><button id="ovCoinBtn" class="alt" type="button" hidden></button><button id="ovAdBtn" class="alt" type="button" hidden></button><div class="ovrow"><button id="ovDareBtn" class="alt" type="button" hidden></button><button id="ovHomeBtn" class="alt" type="button"></button></div>
+    </div>
+  </div>
+</div>
+<div class="controls">
+  <button id="hintBtn" type="button"></button>
+  <button id="restartBtn" type="button"></button>
+</div>
+<p class="note" id="msg" aria-live="polite"></p>
+</main>
+
+<div class="modal" id="helpBox" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="sheet">
+    <h2 id="helpTitle"></h2>
+    <ol id="helpList"></ol>
+    <div class="row"><button id="helpOk" type="button"></button></div>
+  </div>
+</div>
+<div class="modal" id="shopBox" role="dialog" aria-modal="true" aria-labelledby="shopTitle" hidden>
+  <div class="sheet">
+    <div class="shophead"><h2 id="shopTitle"></h2><div class="level" id="shopCoins"></div></div>
+    <p class="note" id="shopMsg" aria-live="polite"></p>
+    <div class="cards" id="shopList"></div>
+    <div class="row"><button id="shopClose" class="alt" type="button"></button></div>
+  </div>
+</div>
+<div class="modal" id="duelBox" role="dialog" aria-modal="true" aria-labelledby="duelTitle" hidden>
+  <div class="sheet">
+    <h2 id="duelTitle"></h2>
+    <p id="duelText"></p>
+    <div class="row"><button id="duelNo" class="alt" type="button"></button><button id="duelYes" type="button"></button></div>
+  </div>
+</div>
+<div class="modal" id="exitBox" role="dialog" aria-modal="true" aria-labelledby="exitTitle" hidden>
+  <div class="sheet">
+    <h2 id="exitTitle"></h2>
+    <p id="exitText"></p>
+    <div class="row"><button id="exitNo" class="alt" type="button"></button><button id="exitYes" type="button"></button></div>
+  </div>
+</div>
+
+<script>
+/* ---------- game logic (pure) ---------- */
+const DIRS={U:[-1,0],R:[0,1],D:[1,0],L:[0,-1]};
+const DEFLECT={'/':{R:'U',U:'R',L:'D',D:'L'},'\\':{R:'D',D:'R',L:'U',U:'L'}};
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// Follow a tile from (r,c). occupied: Set of cell keys holding other tiles. B: the fixed parts of the board
+// (mirrors turn the tile, stones stop it, a portal carries it to its twin and it keeps its direction).
+// Returns the cells it passes and whether it leaves the board.
+function trace(n,occupied,B,r,c,dir){
+  const cells=[];let steps=0,bounces=0;
+  while(steps++<n*n*4){
+    r+=DIRS[dir][0];c+=DIRS[dir][1];
+    if(r<0||c<0||r>=n||c>=n){cells.push([r,c]);return{exit:true,cells,bounces}}
+    const k=r*n+c;
+    if(occupied.has(k)||B.stones.has(k))return{exit:false,cells,bounces};
+    const m=B.mirrors.get(k);
+    if(m){cells.push([r,c]);dir=DEFLECT[m][dir];bounces++;continue}
+    const p=B.portals.get(k);
+    if(p!==undefined){cells.push([r,c,'in']);r=Math.floor(p/n);c=p%n;cells.push([r,c,'out']);bounces++;continue}
+    cells.push([r,c]);
+  }
+  return{exit:false,cells,bounces};
+}
+function sizeFor(level){return level<=3?4:level<=8?5:level<=16?6:level<=40?7:8}
+const WORLD_SIZE=15;
+function worldOf(level){return Math.floor((level-1)/WORLD_SIZE)}
+// Tiles are placed in reverse removal order: each new tile must have a clear way out past the tiles already there,
+// so the level is always solvable and can never reach a dead end. A locked tile needs fewer cleared tiles than
+// the number that leave before it in that order, so the same holds with locks.
+// seed: levels use their own number; the daily puzzle passes one made from the date.
+// World 1 has mirrors, world 2 adds stones, world 3 locked tiles, world 4 portals.
+function makeLevel(level,seed){
+  const n=sizeFor(level),rand=rng(seed===undefined?level*9973+11:seed);
+  const mirrors=new Map(),stones=new Set(),portals=new Map(),tiles=new Map(),locks=new Map();
+  const mirrorCount=level<=2?0:Math.min(2+Math.floor((level-3)/3),Math.floor(n*n*0.16));
+  while(mirrors.size<mirrorCount){const k=Math.floor(rand()*n*n);if(!mirrors.has(k))mirrors.set(k,rand()<.5?'/':'\\')}
+  const free=k=>!mirrors.has(k)&&!stones.has(k)&&!portals.has(k);
+  const pick=()=>{for(let g=0;g<200;g++){const k=Math.floor(rand()*n*n);if(free(k))return k}return -1};
+  const stoneCount=level<16?0:Math.min(1+Math.floor((level-16)/5),Math.floor(n*n*0.09));
+  while(stones.size<stoneCount){const k=pick();if(k<0)break;stones.add(k)}
+  const pairs=level<46?0:level<70?1:2;
+  for(let i=0;i<pairs;i++){
+    const a=pick();if(a<0)break;portals.set(a,a);
+    const b=pick();if(b<0){portals.delete(a);break}
+    portals.set(a,b);portals.set(b,a);
+  }
+  const B={mirrors,stones,portals};
+  const density=Math.min(.55+level*.012,.8),target=Math.floor((n*n-mirrors.size-stones.size-portals.size)*density),occ=new Set();
+  const names=['U','R','D','L'];
+  for(let guard=0;tiles.size<target&&guard<60;guard++){
+    let best=null;
+    for(let s=0;s<40;s++){
+      const k=Math.floor(rand()*n*n);if(occ.has(k)||!free(k))continue;
+      const r=Math.floor(k/n),c=k%n,dir=names[Math.floor(rand()*4)];
+      const t=trace(n,occ,B,r,c,dir);if(!t.exit)continue;
+      let score=t.bounces*1.5+rand()*.5;
+      for(const [k2,d2] of tiles){const p=trace(n,new Set(),B,Math.floor(k2/n),k2%n,d2);if(p.cells.some(([a,b])=>a*n+b===k))score+=2}
+      if(!best||score>best.score)best={k,dir,score};
+    }
+    if(best){tiles.set(best.k,best.dir);occ.add(best.k);guard=0}
+  }
+  const order=[...tiles.keys()],T=order.length,lockCount=level<31?0:Math.min(1+Math.floor((level-31)/6),4);
+  for(let g=0;locks.size<lockCount&&g<60;g++){
+    const i=Math.floor(rand()*T),max=T-1-i;           // max = tiles that leave before this one
+    if(max<2||locks.has(order[i]))continue;
+    locks.set(order[i],2+Math.floor(rand()*Math.min(max-1,Math.ceil(T/2))));
+  }
+  return{n,mirrors,stones,portals,tiles,locks};
+}
+const DAILY_DIFFICULTY=50; // the daily puzzle is always a full 8x8 board with every kind of piece
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function dailySeed(key){return (parseInt(key.replace(/-/g,''),10)*31+7)>>>0}
+function makeDaily(key){return makeLevel(DAILY_DIFFICULTY,dailySeed(key))}
+// Streak after finishing the daily puzzle on `today`, given the last finished day and the streak then.
+function nextStreak(last,streak,today,yesterday){return last===today?Math.max(streak,1):last===yesterday?streak+1:1}
+// True when every day of the month 'YYYY-MM' is in done.
+function monthDone(done,month){
+  const y=+month.slice(0,4),m=+month.slice(5,7),days=new Date(y,m,0).getDate();
+  for(let d=1;d<=days;d++)if(!done[month+'-'+String(d).padStart(2,'0')])return false;
+  return true;
+}
+// Time attack: levels have no timer; this mode is a run of boards against one clock.
+const RUSH_START=75,RUSH_PENALTY=5;
+function rushDifficulty(round){return Math.min(4+round*2,45)}
+function rushBonus(tiles){return 10+tiles}
+/* Long arrows: each arrow lies along a path of cells (tail first, head last) and leaves head first, straight ahead.
+   Some boards are cut to a shape; cells outside the shape are simply empty. */
+function longSize(level){return Math.min(6+Math.floor((level-1)/3),12)}
+const SHAPES=['circle','diamond','heart','cross'];
+function shapeFor(level){return longSize(level)>=8&&level%3===0?SHAPES[(level/3)%4]:'square'}
+function inShape(shape,n,r,c){
+  const x=(c+.5)/n*2-1,y=(r+.5)/n*2-1;
+  if(shape==='circle')return x*x+y*y<=1.02;
+  if(shape==='diamond')return Math.abs(x)+Math.abs(y)<=1.05;
+  if(shape==='cross')return Math.abs(x)<=.42||Math.abs(y)<=.42;
+  if(shape==='heart'){const a=x*1.2,b=-y*1.2+.25,q=a*a+b*b-1;return q*q*q-a*a*b*b*b<=0}
+  return true;
+}
+// The cells straight ahead of (r,c) up to the edge, or null when one of them is taken.
+function rayCells(n,occ,r,c,dir){
+  const out=[];
+  for(;;){r+=DIRS[dir][0];c+=DIRS[dir][1];if(r<0||c<0||r>=n||c>=n)return out;const k=r*n+c;if(occ.has(k))return null;out.push(k)}
+}
+// Arrows are placed in reverse leaving order, like the tiles: a new arrow needs a clear way ahead past everything
+// already placed, so the board can always be emptied and no order of taps leads to a dead end.
+// Afterwards tails grow into the gaps, but never across the way out of an arrow that leaves earlier.
+function makeLong(level,seed){
+  const n=longSize(level),rand=rng(seed===undefined?level*7919+5:seed),shape=shapeFor(level);
+  const ok=[];let total=0;for(let k=0;k<n*n;k++){ok[k]=inShape(shape,n,Math.floor(k/n),k%n);if(ok[k])total++}
+  const occ=new Set(),arrows=[],names=['U','R','D','L'],maxLen=Math.min(4+Math.floor(level/3),9);
+  const near=k=>{const r=Math.floor(k/n),c=k%n,o=[];if(r>0)o.push(k-n);if(r<n-1)o.push(k+n);if(c>0)o.push(k-1);if(c<n-1)o.push(k+1);return o};
+  for(let fail=0;fail<400&&occ.size<total;){
+    const open=[];for(let k=0;k<n*n;k++)if(ok[k]&&!occ.has(k))open.push(k);
+    const head=open[Math.floor(rand()*open.length)],r=Math.floor(head/n),c=head%n,dir=names[Math.floor(rand()*4)];
+    const br=r-DIRS[dir][0],bc=c-DIRS[dir][1],back=br*n+bc,ray=rayCells(n,occ,r,c,dir);
+    if(!ray||br<0||bc<0||br>=n||bc>=n||!ok[back]||occ.has(back)){fail++;continue}
+    const own=new Set([head,back]),bar=new Set(ray),cells=[head,back],want=2+Math.floor(rand()*(maxLen-1));
+    for(let at=back;cells.length<want;){
+      const opts=near(at).filter(k=>ok[k]&&!occ.has(k)&&!own.has(k)&&!bar.has(k));if(!opts.length)break;
+      at=opts[Math.floor(rand()*opts.length)];own.add(at);cells.push(at);
+    }
+    cells.reverse();for(const k of cells)occ.add(k);arrows.push({cells,dir,ray});fail=0;
+  }
+  const last=new Map();arrows.forEach((a,i)=>{for(const k of a.ray)last.set(k,i)});   // last.get(k): latest arrow whose way out crosses k
+  for(let grew=true,pass=0;grew&&pass<12;pass++){
+    grew=false;
+    arrows.forEach((a,i)=>{
+      if(a.cells.length>=maxLen+4)return;
+      const opts=near(a.cells[0]).filter(k=>ok[k]&&!occ.has(k)&&!(last.get(k)>=i));
+      if(opts.length){const k=opts[Math.floor(rand()*opts.length)];a.cells.unshift(k);occ.add(k);grew=true}
+    });
+  }
+  return{n,shape,ok,total,arrows:arrows.map(a=>({cells:a.cells,dir:a.dir}))};
+}
+// Coins. A level pays for each star it has not paid for before, so replaying a finished level earns nothing more.
+const COIN_PER_STAR=5,COIN_DAILY=20,COIN_PAST=5,COIN_RUSH=2,START_COINS=60;
+const COST_HEART=40,COST_HINTS=45,HINTS_FOR_COINS=3,COST_STREAK=120;
+function coinsFor(before,after){return Math.max(0,(after|0)-(before|0))*COIN_PER_STAR}
+// A streak can be repaired only while exactly one day is missing: the last counted day is the day before yesterday.
+function canRepair(last,streak,dayBefore){return streak>=2&&!!last&&last===dayBefore}
+// Points for a cleared board, 1 to 999. The time a board is worth grows with its tiles, so big and small boards compare fairly.
+const PT_MISTAKE=40,PT_HINT=80;
+function points(tiles,sec,mistakes,hints){const par=tiles*2.5;return Math.max(1,Math.min(999,Math.round(1000*par/(par+sec))-mistakes*PT_MISTAKE-hints*PT_HINT))}
+// Weekly Cup: seven boards from the date of the week's Monday, the same for everyone, one more open each day.
+const WEEK_DIFF=[20,28,36,44,50,56,62],CUPS=[1500,2800,4000],CUP_COINS=[40,80,150],CUP_HINTS=[0,2,3];
+function mondayOf(d){const m=new Date(d.getFullYear(),d.getMonth(),d.getDate());m.setDate(m.getDate()-(m.getDay()+6)%7);return dayKey(m)}
+function weekSeed(key,i){return (dailySeed(key)*13+i*7919+3)>>>0}
+function makeWeek(key,i){return makeLevel(WEEK_DIFF[i],weekSeed(key,i))}
+function cupTier(total){return CUPS.filter(c=>total>=c).length}
+/* Challenge links. A code names a board every copy of the game can build, plus the score to beat:
+   kind-id-points-seconds-check. Kinds: l level, g long arrows, d daily (id yyyymmdd), w weekly (id yyyymmdd and puzzle 0-6).
+   The check only catches a cut-off link; it is not protection against a made-up score. */
+function dareCheck(x){let h=7;for(let i=0;i<x.length;i++)h=(h*31+x.charCodeAt(i))%1296;return h.toString(36).padStart(2,'0')}
+function dareCode(c,pts,sec){
+  const num=k=>k.replace(/-/g,''),id=c.type==='level'?'l-'+c.n:c.type==='long'?'g-'+c.n:c.type==='daily'?'d-'+num(c.date):'w-'+num(c.week)+c.i;
+  const x=id+'-'+pts+'-'+Math.min(sec,5999);return x+'-'+dareCheck(x);
+}
+function readDare(code){
+  const m=/^([lgdw])-(\d{1,9})-(\d{1,3})-(\d{1,4})-([0-9a-z]{2})$/.exec(String(code||''));
+  if(!m||dareCheck(code.slice(0,-3))!==m[5])return null;
+  const pts=+m[3],sec=+m[4],id=m[2];if(pts<1||sec<1||sec>5999)return null;
+  const day=x=>{if(!/^\d{8}$/.test(x))return '';const k=x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6),d=new Date(+x.slice(0,4),+x.slice(4,6)-1,+x.slice(6));return dayKey(d)===k?k:''};
+  const duel={pts,sec};
+  if(m[1]==='l'||m[1]==='g'){const n=+id;return n>=1&&n<=2000?{type:m[1]==='l'?'level':'long',n,duel}:null}
+  if(m[1]==='d'){const k=day(id);return k?{type:'daily',date:k,duel}:null}
+  const k=day(id.slice(0,8)),i=+id.slice(8);
+  return id.length===9&&k&&i<=6&&mondayOf(new Date(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8)))===k?{type:'week',week:k,i,duel}:null;
+}
+if(typeof module!=='undefined')module.exports={points,mondayOf,weekSeed,makeWeek,cupTier,dareCode,readDare,CUPS,coinsFor,canRepair,COIN_PER_STAR,makeLevel,makeDaily,trace,dayKey,nextStreak,sizeFor,worldOf,monthDone,makeLong,rayCells,longSize,shapeFor,rushDifficulty,rushBonus};
+
+/* ---------- words ---------- */
+const L10N={
+en:{week:"Weekly Cup",weekInfo:"Everyone gets the same seven puzzles, and a new one opens each day. Speed earns points; blocked taps and hints cost points. Your best score on each puzzle counts.",daysLeft:"Days left: {0}",pts:"{0} points",tiers:["Bronze cup", "Silver cup", "Gold cup"],nextTier:"{1}: {0} points to go",topTier:"Gold cup won. A new cup starts on Monday.",cupWon:" You won: {0}!",weekT:"Puzzle {0}: {1} points",weekTotal:" Weekly total: {0}.",puzzleN:"Puzzle {0}",weekWait:"A new puzzle opens tomorrow",dare:"Challenge a friend",dareMsg:"I scored {0} points in {1} on this Tilecochet puzzle. Can you beat me?",duelT:"You have a challenge!",duelP:"Your friend scored {0} points in {1} on this puzzle. Clear the same board faster and with fewer mistakes.",accept:"Accept",later:"Not now",duelWin:"You won!",duelLose:"Not this time",duelTie:"A tie!",duelText:"You: {0} points, {1}. Friend: {2} points, {3}.",sendBack:"Send it back",copied:"Challenge copied. Paste it into a message.",badDare:"This challenge link is incomplete.",cupOnly:"Gold cup",coins:'Coins <b>{0}</b>',keepGoing:'Keep going',needCoins:'Not enough coins.',pCoins:'{0} coins',pCoinsD:'For extra hearts, hints, special styles and streak repairs.',pStarter:'Starter pack',pStarterD:'{0} coins and {1} hints. One time only.',xHintsD:'Trade coins for hints.',fixStreak:'Repair streak ({0})',fixDone:'Streak repaired.',coinsPlus:' Coins +{0}.',shop:'Shop',pNoAds:'Remove ads',pNoAdsD:'No more ads between levels. Ads you choose to watch stay available.',pStyles:'All tile styles',pStylesD:'Opens every tile style right away.',pHints:'{0} hints',pHintsD:'Added to your hint wallet.',owned:'Owned',thanks:'Thank you! Your purchase has been added.',name:'English',rush:'Time attack',rushBest:'Best {0}',rushRound:'Board {0}',rushHow:'Race the clock. Every cleared board adds time; a blocked tap costs {0} seconds.',rushText:'Boards cleared: {0}. Best: {1}.',rushNew:' New best!',long:'Long arrows',longHow:'Tap an arrow and it slides out head first. It can only leave when the way ahead of its head is clear.',longT:'Long arrows: level {0} cleared',playToday:'Play today',calInfo:'{0} of {1} days done. Finish the whole month for a trophy.',trophyWon:' Month complete. Trophy earned!',hintsPlus:' Hints +{0}.',arrowAria:'Arrow pointing {0}',tag:'Send every tile off the board.',streak:'Daily streak <b>{0}</b>',stars:'Stars <b>{0}</b>',hints:'Hints <b>{0}</b>',play:'Play',level:'Level {0}',daily:'Daily puzzle',dailyShort:'Daily',dailyDone:'Done. Back tomorrow',dailyBonus:'+{0} hints',levels:'Levels',cleared:'{0} cleared',styles:'Tile styles',stylesSub:'{0} of {1}',stylesHow:'Stars from cleared levels unlock new looks for your tiles. Special looks cost coins.',help:'How to play',helpSub:'5 steps',sound:'Sound',music:'Music',lang:'Language',on:'on',off:'off',rate:'Rate',share:'Share',privacy:'Privacy policy',back:'Back to home',
+ how:'Tap a tile to send it the way its arrow points. Clear the board. A blocked tile costs a heart.',howMirror:'New: white bars bounce a moving tile around a corner.',howStone:'New: dark stones never move. Find a way around them.',howLock:'New: a locked tile opens after the number of tiles on its badge has left.',howGate:'New: a tile that enters a glowing ring comes out of its twin, still going the same way.',
+ hint:'Hint',hintN:'Hint ({0})',hintAd:'+{0} hints: watch ad',restart:'Restart',clearedT:'Level {0} cleared',next:'Next level',dailyT:'Daily puzzle done',home:'Home',lost:'Out of hearts',again:'Try again',adHeart:'Watch an ad for 1 more heart',timeUp:'Time is up',timeText:'{0} tiles were still on the board.',adTime:'Watch an ad for +{0} seconds',perfect:'Perfect run, no blocked taps.',blocked:'Blocked taps: {0}.',lostTip:'Look for a tile with an open way out before you tap.',streakLine:' Streak: {0}. +{1} hints.',already:' Already counted for today.',total:' Total stars: {0}.',newWorld:' Next world: {0}.',noAd:'No ad is available right now. Try again in a moment.',lockedMsg:'Locked. Clear {0} more first.',
+ steps:['<b>Tap a tile</b> and it slides the way its arrow points.','It has to reach the edge. If something is in the way, the tap is <b>blocked and costs a heart</b>.','<b>White bars</b> turn a moving tile around a corner. Later worlds add stones, locked tiles and portals.','Levels have <b>no timer</b>, so take your time. Want a race? Try Time attack.','<b>No blocked taps earns 3 stars.</b> Stars unlock new tile styles. Stuck? Hint shows a tile that can leave.'],
+ ok:'Got it',exitT:'Leave the game?',exitP:'Your progress is saved.',stay:'Stay',exit:'Exit',world:'World {0}',worlds:['Reef','Lagoon','Kelp Forest','Coral Cave','Ice Shelf','Deep Trench'],styleNames:['Classic','Pebble','Gem','Neon','Candy','Midnight','Champion'],use:'Use',inUse:'In use',shareText:'Tilecochet: Arrow Puzzle. Send every tile off the board.',dirs:{U:'up',R:'right',D:'down',L:'left'},tileAria:'Tile pointing {0}, row {1}, column {2}'},
+tr:{week:"Haftalık Kupa",weekInfo:"Herkese aynı yedi bulmaca gelir, her gün bir yenisi açılır. Hız puan kazandırır; hatalı dokunuş ve ipucu puan götürür. Her bulmacada en iyi puanın sayılır.",daysLeft:"Kalan gün: {0}",pts:"{0} puan",tiers:["Bronz kupa", "Gümüş kupa", "Altın kupa"],nextTier:"{1} için {0} puan kaldı",topTier:"Altın kupayı kazandın. Yeni kupa pazartesi başlıyor.",cupWon:" Kazandın: {0}!",weekT:"Bulmaca {0}: {1} puan",weekTotal:" Haftalık toplam: {0}.",puzzleN:"Bulmaca {0}",weekWait:"Yarın yeni bulmaca açılıyor",dare:"Arkadaşına meydan oku",dareMsg:"Bu Tilecochet bulmacasında {1} sürede {0} puan yaptım. Beni geçebilir misin?",duelT:"Sana meydan okundu!",duelP:"Arkadaşın bu bulmacada {1} sürede {0} puan yaptı. Aynı tahtayı daha hızlı ve daha az hatayla temizle.",accept:"Kabul et",later:"Şimdi değil",duelWin:"Kazandın!",duelLose:"Bu sefer olmadı",duelTie:"Berabere!",duelText:"Sen: {0} puan, {1}. Arkadaşın: {2} puan, {3}.",sendBack:"Sen de ona meydan oku",copied:"Meydan okuma kopyalandı. Bir mesaja yapıştır.",badDare:"Bu meydan okuma bağlantısı eksik.",cupOnly:"Altın kupa",coins:'Jeton <b>{0}</b>',keepGoing:'Devam et',needCoins:'Jetonun yetmiyor.',pCoins:'{0} jeton',pCoinsD:'Ek can, ipucu, özel görünümler ve seri kurtarma için.',pStarter:'Başlangıç paketi',pStarterD:'{0} jeton ve {1} ipucu. Yalnızca bir kez.',xHintsD:'Jetonlarını ipucuna çevir.',fixStreak:'Seriyi kurtar ({0})',fixDone:'Serin kurtarıldı.',coinsPlus:' Jeton +{0}.',shop:'Mağaza',pNoAds:'Reklamları kaldır',pNoAdsD:'Bölüm aralarında artık reklam çıkmaz. Kendi isteğinle izlediğin reklamlar durur.',pStyles:'Bütün karo görünümleri',pStylesD:'Bütün karo görünümlerini hemen açar.',pHints:'{0} ipucu',pHintsD:'İpucu cüzdanına eklenir.',owned:'Alındı',thanks:'Teşekkürler! Satın aldığın şey eklendi.',name:'Türkçe',rush:'Zamana karşı',rushBest:'En iyi {0}',rushRound:'Tahta {0}',rushHow:'Saatle yarış. Temizlediğin her tahta süre ekler; hatalı dokunuş {0} saniye götürür.',rushText:'Temizlenen tahta: {0}. En iyi: {1}.',rushNew:' Yeni rekor!',long:'Uzun oklar',longHow:'Bir oka dokun, başı önde kayarak çıkar. Yalnızca başının önü boşsa çıkabilir.',longT:'Uzun oklar: bölüm {0} tamam',playToday:'Bugünü oyna',calInfo:'{0} / {1} gün tamam. Ayın tamamını bitirene kupa var.',trophyWon:' Ay tamamlandı. Kupayı kazandın!',hintsPlus:' İpucu +{0}.',arrowAria:'{0} bakan ok',tag:'Bütün karoları tahtadan çıkar.',streak:'Günlük seri <b>{0}</b>',stars:'Yıldız <b>{0}</b>',hints:'İpucu <b>{0}</b>',play:'Oyna',level:'Bölüm {0}',daily:'Günün bulmacası',dailyShort:'Günlük',dailyDone:'Tamam. Yarın yenisi',dailyBonus:'+{0} ipucu',levels:'Bölümler',cleared:'{0} bölüm geçildi',styles:'Karo görünümleri',stylesSub:'{0} / {1}',stylesHow:'Bölümlerden kazandığın yıldızlar karoların için yeni görünümler açar. Özel görünümler jetonla alınır.',help:'Nasıl oynanır',helpSub:'5 adım',sound:'Ses',music:'Müzik',lang:'Dil',on:'açık',off:'kapalı',rate:'Puanla',share:'Paylaş',privacy:'Gizlilik politikası',back:'Ana ekrana dön',
+ how:'Bir karoya dokun, okunun gösterdiği yöne kayar. Tahtayı temizle. Yolu kapalı karoya dokunmak bir can götürür.',howMirror:'Yeni: beyaz çubuklar kayan karoyu köşeden döndürür.',howStone:'Yeni: koyu taşlar yerinden oynamaz. Etrafından bir yol bul.',howLock:'Yeni: kilitli karo, üstündeki sayı kadar karo çıkınca açılır.',howGate:'Yeni: parlayan halkaya giren karo eşinden çıkar ve aynı yönde devam eder.',
+ hint:'İpucu',hintN:'İpucu ({0})',hintAd:'+{0} ipucu: reklam izle',restart:'Baştan',clearedT:'Bölüm {0} tamam',next:'Sonraki bölüm',dailyT:'Günün bulmacası tamam',home:'Ana ekran',lost:'Canın bitti',again:'Tekrar dene',adHeart:'Reklam izle, 1 can kazan',timeUp:'Süre doldu',timeText:'Tahtada {0} karo kalmıştı.',adTime:'Reklam izle, +{0} saniye kazan',perfect:'Kusursuz, hiç hatalı dokunuş yok.',blocked:'Hatalı dokunuş: {0}.',lostTip:'Dokunmadan önce yolu açık bir karo ara.',streakLine:' Seri: {0}. +{1} ipucu.',already:' Bugün için zaten sayıldı.',total:' Toplam yıldız: {0}.',newWorld:' Sıradaki dünya: {0}.',noAd:'Şu an reklam yok. Biraz sonra tekrar dene.',lockedMsg:'Kilitli. Önce {0} karo daha çıkar.',
+ steps:['<b>Bir karoya dokun</b>, okunun gösterdiği yöne kayar.','Karonun kenara ulaşması gerekir. Önünde bir şey varsa dokunuş <b>boşa gider ve bir can götürür</b>.','<b>Beyaz çubuklar</b> kayan karoyu köşeden döndürür. Sonraki dünyalarda taşlar, kilitli karolar ve geçitler gelir.','Bölümlerde <b>süre yok</b>, acele etme. Yarış istersen Zamana karşı modunu dene.','<b>Hiç hata yapmazsan 3 yıldız kazanırsın.</b> Yıldızlar yeni karo görünümleri açar. Takıldın mı? İpucu çıkabilecek bir karoyu gösterir.'],
+ ok:'Anladım',exitT:'Oyundan çıkılsın mı?',exitP:'İlerlemen kayıtlı.',stay:'Kal',exit:'Çık',world:'Dünya {0}',worlds:['Resif','Lagün','Yosun Ormanı','Mercan Mağarası','Buz Sahanlığı','Derin Çukur'],styleNames:['Klasik','Çakıl','Mücevher','Neon','Şeker','Gece','Şampiyon'],use:'Kullan',inUse:'Kullanılıyor',shareText:'Tilecochet: Ok Bulmacası. Bütün karoları tahtadan çıkar.',dirs:{U:'yukarı',R:'sağa',D:'aşağı',L:'sola'},tileAria:'{0} bakan karo, satır {1}, sütun {2}'},
+es:{week:"Copa semanal",weekInfo:"Todos reciben los mismos siete puzles y cada día se abre uno nuevo. La rapidez da puntos; los toques bloqueados y las pistas los quitan. Cuenta tu mejor puntuación en cada puzle.",daysLeft:"Días restantes: {0}",pts:"{0} puntos",tiers:["Copa de bronce", "Copa de plata", "Copa de oro"],nextTier:"{1}: faltan {0} puntos",topTier:"Copa de oro ganada. El lunes empieza otra.",cupWon:" Has ganado: {0}.",weekT:"Puzle {0}: {1} puntos",weekTotal:" Total semanal: {0}.",puzzleN:"Puzle {0}",weekWait:"Mañana se abre otro puzle",dare:"Retar a un amigo",dareMsg:"He hecho {0} puntos en {1} en este puzle de Tilecochet. ¿Puedes superarme?",duelT:"¡Tienes un reto!",duelP:"Tu rival hizo {0} puntos en {1} en este puzle. Vacía el mismo tablero más rápido y con menos fallos.",accept:"Aceptar",later:"Ahora no",duelWin:"¡Has ganado!",duelLose:"Esta vez no",duelTie:"¡Empate!",duelText:"Tú: {0} puntos, {1}. Rival: {2} puntos, {3}.",sendBack:"Devolver el reto",copied:"Reto copiado. Pégalo en un mensaje.",badDare:"El enlace del reto está incompleto.",cupOnly:"Copa de oro",coins:'Monedas <b>{0}</b>',keepGoing:'Seguir',needCoins:'No tienes suficientes monedas.',pCoins:'{0} monedas',pCoinsD:'Para corazones extra, pistas, estilos especiales y reparar la racha.',pStarter:'Pack inicial',pStarterD:'{0} monedas y {1} pistas. Solo una vez.',xHintsD:'Cambia monedas por pistas.',fixStreak:'Reparar racha ({0})',fixDone:'Racha reparada.',coinsPlus:' Monedas +{0}.',shop:'Tienda',pNoAds:'Quitar anuncios',pNoAdsD:'Se acaban los anuncios entre niveles. Los que eliges ver siguen disponibles.',pStyles:'Todos los estilos de ficha',pStylesD:'Desbloquea todos los estilos al instante.',pHints:'{0} pistas',pHintsD:'Se añaden a tus pistas.',owned:'Comprado',thanks:'¡Gracias! Tu compra ya está añadida.',name:'Español',rush:'Contrarreloj',rushBest:'Récord {0}',rushRound:'Tablero {0}',rushHow:'Corre contra el reloj. Cada tablero vacío suma tiempo; un toque bloqueado cuesta {0} segundos.',rushText:'Tableros superados: {0}. Récord: {1}.',rushNew:' ¡Nuevo récord!',long:'Flechas largas',longHow:'Toca una flecha y sale deslizándose de cabeza. Solo puede salir si el camino delante de su punta está libre.',longT:'Flechas largas: nivel {0} superado',playToday:'Jugar hoy',calInfo:'{0} de {1} días hechos. Completa el mes entero y gana un trofeo.',trophyWon:' Mes completo. ¡Trofeo ganado!',hintsPlus:' Pistas +{0}.',arrowAria:'Flecha hacia {0}',tag:'Saca todas las fichas del tablero.',streak:'Racha diaria <b>{0}</b>',stars:'Estrellas <b>{0}</b>',hints:'Pistas <b>{0}</b>',play:'Jugar',level:'Nivel {0}',daily:'Reto diario',dailyShort:'Diario',dailyDone:'Hecho. Vuelve mañana',dailyBonus:'+{0} pistas',levels:'Niveles',cleared:'{0} superados',styles:'Estilos de ficha',stylesSub:'{0} de {1}',stylesHow:'Las estrellas de los niveles superados desbloquean nuevos estilos para tus fichas. Los estilos especiales cuestan monedas.',help:'Cómo jugar',helpSub:'5 pasos',sound:'Sonido',music:'Música',lang:'Idioma',on:'sí',off:'no',rate:'Valorar',share:'Compartir',privacy:'Política de privacidad',back:'Volver al inicio',
+ how:'Toca una ficha para enviarla hacia donde apunta su flecha. Vacía el tablero. Una ficha bloqueada cuesta un corazón.',howMirror:'Nuevo: las barras blancas hacen girar la ficha en la esquina.',howStone:'Nuevo: las piedras oscuras no se mueven. Busca un camino alrededor.',howLock:'Nuevo: una ficha con candado se abre cuando ha salido el número de fichas que indica.',howGate:'Nuevo: la ficha que entra en un anillo brillante sale por su gemelo en la misma dirección.',
+ hint:'Pista',hintN:'Pista ({0})',hintAd:'+{0} pistas: ver anuncio',restart:'Reiniciar',clearedT:'Nivel {0} superado',next:'Siguiente nivel',dailyT:'Reto diario superado',home:'Inicio',lost:'Sin corazones',again:'Reintentar',adHeart:'Ver un anuncio por 1 corazón',timeUp:'Se acabó el tiempo',timeText:'Quedaban {0} fichas en el tablero.',adTime:'Ver un anuncio por +{0} segundos',perfect:'Perfecto, ningún toque bloqueado.',blocked:'Toques bloqueados: {0}.',lostTip:'Busca una ficha con el camino libre antes de tocar.',streakLine:' Racha: {0}. +{1} pistas.',already:' Ya cuenta para hoy.',total:' Estrellas totales: {0}.',newWorld:' Siguiente mundo: {0}.',noAd:'No hay anuncios disponibles ahora. Inténtalo en un momento.',lockedMsg:'Bloqueada. Saca {0} más primero.',
+ steps:['<b>Toca una ficha</b> y se desliza hacia donde apunta su flecha.','Tiene que llegar al borde. Si hay algo en medio, el toque queda <b>bloqueado y cuesta un corazón</b>.','Las <b>barras blancas</b> hacen girar la ficha en la esquina. Más adelante llegan piedras, candados y portales.','Los niveles <b>no tienen tiempo</b>: juega a tu ritmo. ¿Quieres una carrera? Prueba Contrarreloj.','<b>Sin toques bloqueados ganas 3 estrellas.</b> Las estrellas desbloquean estilos. ¿Atascado? La pista muestra una ficha que puede salir.'],
+ ok:'Entendido',exitT:'¿Salir del juego?',exitP:'Tu progreso está guardado.',stay:'Quedarme',exit:'Salir',world:'Mundo {0}',worlds:['Arrecife','Laguna','Bosque de algas','Cueva de coral','Plataforma de hielo','Fosa profunda'],styleNames:['Clásico','Guijarro','Gema','Neón','Caramelo','Medianoche','Campeón'],use:'Usar',inUse:'En uso',shareText:'Tilecochet: puzle de flechas. Saca todas las fichas del tablero.',dirs:{U:'arriba',R:'derecha',D:'abajo',L:'izquierda'},tileAria:'Ficha hacia {0}, fila {1}, columna {2}'},
+pt:{week:"Copa semanal",weekInfo:"Todos recebem os mesmos sete quebra-cabeças, e um novo abre a cada dia. Rapidez dá pontos; toques bloqueados e dicas tiram pontos. Vale sua melhor pontuação em cada um.",daysLeft:"Dias restantes: {0}",pts:"{0} pontos",tiers:["Copa de bronze", "Copa de prata", "Copa de ouro"],nextTier:"{1}: faltam {0} pontos",topTier:"Copa de ouro conquistada. Outra começa na segunda.",cupWon:" Você ganhou: {0}!",weekT:"Desafio {0}: {1} pontos",weekTotal:" Total da semana: {0}.",puzzleN:"Desafio {0}",weekWait:"Amanhã abre um novo desafio",dare:"Desafiar um amigo",dareMsg:"Fiz {0} pontos em {1} neste desafio do Tilecochet. Consegue me superar?",duelT:"Você foi desafiado!",duelP:"Seu rival fez {0} pontos em {1} neste desafio. Limpe o mesmo tabuleiro mais rápido e com menos erros.",accept:"Aceitar",later:"Agora não",duelWin:"Você venceu!",duelLose:"Não foi desta vez",duelTie:"Empate!",duelText:"Você: {0} pontos, {1}. Rival: {2} pontos, {3}.",sendBack:"Desafiar de volta",copied:"Desafio copiado. Cole em uma mensagem.",badDare:"O link do desafio está incompleto.",cupOnly:"Copa de ouro",coins:'Moedas <b>{0}</b>',keepGoing:'Continuar',needCoins:'Moedas insuficientes.',pCoins:'{0} moedas',pCoinsD:'Para corações extras, dicas, visuais especiais e recuperar a sequência.',pStarter:'Pacote inicial',pStarterD:'{0} moedas e {1} dicas. Só uma vez.',xHintsD:'Troque moedas por dicas.',fixStreak:'Recuperar sequência ({0})',fixDone:'Sequência recuperada.',coinsPlus:' Moedas +{0}.',shop:'Loja',pNoAds:'Remover anúncios',pNoAdsD:'Chega de anúncios entre os níveis. Os que você escolhe ver continuam disponíveis.',pStyles:'Todos os estilos de peça',pStylesD:'Libera todos os estilos na hora.',pHints:'{0} dicas',pHintsD:'Somadas às suas dicas.',owned:'Comprado',thanks:'Obrigado! Sua compra foi adicionada.',name:'Português',rush:'Contra o relógio',rushBest:'Recorde {0}',rushRound:'Tabuleiro {0}',rushHow:'Corra contra o relógio. Cada tabuleiro limpo soma tempo; um toque bloqueado custa {0} segundos.',rushText:'Tabuleiros concluídos: {0}. Recorde: {1}.',rushNew:' Novo recorde!',long:'Setas longas',longHow:'Toque numa seta e ela sai deslizando de ponta. Só sai se o caminho à frente da ponta estiver livre.',longT:'Setas longas: nível {0} concluído',playToday:'Jogar hoje',calInfo:'{0} de {1} dias feitos. Complete o mês inteiro e ganhe um troféu.',trophyWon:' Mês completo. Troféu conquistado!',hintsPlus:' Dicas +{0}.',arrowAria:'Seta para {0}',tag:'Tire todas as peças do tabuleiro.',streak:'Sequência diária <b>{0}</b>',stars:'Estrelas <b>{0}</b>',hints:'Dicas <b>{0}</b>',play:'Jogar',level:'Nível {0}',daily:'Desafio diário',dailyShort:'Diário',dailyDone:'Feito. Volte amanhã',dailyBonus:'+{0} dicas',levels:'Níveis',cleared:'{0} concluídos',styles:'Estilos de peça',stylesSub:'{0} de {1}',stylesHow:'As estrelas dos níveis concluídos desbloqueiam novos visuais para as peças. Os visuais especiais custam moedas.',help:'Como jogar',helpSub:'5 passos',sound:'Som',music:'Música',lang:'Idioma',on:'sim',off:'não',rate:'Avaliar',share:'Compartilhar',privacy:'Política de privacidade',back:'Voltar ao início',
+ how:'Toque numa peça para enviá-la na direção da seta. Limpe o tabuleiro. Uma peça bloqueada custa um coração.',howMirror:'Novo: as barras brancas fazem a peça virar a esquina.',howStone:'Novo: as pedras escuras não se movem. Encontre um caminho em volta.',howLock:'Novo: uma peça trancada abre depois que sair o número de peças indicado nela.',howGate:'Novo: a peça que entra num anel brilhante sai pelo anel gêmeo, na mesma direção.',
+ hint:'Dica',hintN:'Dica ({0})',hintAd:'+{0} dicas: ver anúncio',restart:'Reiniciar',clearedT:'Nível {0} concluído',next:'Próximo nível',dailyT:'Desafio diário concluído',home:'Início',lost:'Sem corações',again:'Tentar de novo',adHeart:'Ver um anúncio por 1 coração',timeUp:'O tempo acabou',timeText:'Ainda havia {0} peças no tabuleiro.',adTime:'Ver um anúncio por +{0} segundos',perfect:'Perfeito, nenhum toque bloqueado.',blocked:'Toques bloqueados: {0}.',lostTip:'Procure uma peça com o caminho livre antes de tocar.',streakLine:' Sequência: {0}. +{1} dicas.',already:' Já contou para hoje.',total:' Total de estrelas: {0}.',newWorld:' Próximo mundo: {0}.',noAd:'Nenhum anúncio disponível agora. Tente de novo em instantes.',lockedMsg:'Trancada. Tire mais {0} antes.',
+ steps:['<b>Toque numa peça</b> e ela desliza na direção da seta.','Ela precisa chegar à borda. Se houver algo no caminho, o toque é <b>bloqueado e custa um coração</b>.','As <b>barras brancas</b> fazem a peça virar a esquina. Mundos seguintes trazem pedras, peças trancadas e portais.','Os níveis <b>não têm tempo</b>: jogue no seu ritmo. Quer uma corrida? Tente Contra o relógio.','<b>Sem toques bloqueados você ganha 3 estrelas.</b> Estrelas desbloqueiam estilos. Travou? A dica mostra uma peça que pode sair.'],
+ ok:'Entendi',exitT:'Sair do jogo?',exitP:'Seu progresso está salvo.',stay:'Ficar',exit:'Sair',world:'Mundo {0}',worlds:['Recife','Lagoa','Floresta de algas','Caverna de coral','Plataforma de gelo','Fossa profunda'],styleNames:['Clássico','Seixo','Gema','Neon','Doce','Meia-noite','Campeão'],use:'Usar',inUse:'Em uso',shareText:'Tilecochet: quebra-cabeça de setas. Tire todas as peças do tabuleiro.',dirs:{U:'cima',R:'direita',D:'baixo',L:'esquerda'},tileAria:'Peça para {0}, linha {1}, coluna {2}'},
+de:{week:"Wochenpokal",weekInfo:"Alle bekommen dieselben sieben Rätsel, jeden Tag öffnet sich ein neues. Tempo bringt Punkte; blockierte Züge und Tipps kosten Punkte. Pro Rätsel zählt dein bestes Ergebnis.",daysLeft:"Tage übrig: {0}",pts:"{0} Punkte",tiers:["Bronzepokal", "Silberpokal", "Goldpokal"],nextTier:"{1}: noch {0} Punkte",topTier:"Goldpokal gewonnen. Am Montag geht es neu los.",cupWon:" Gewonnen: {0}!",weekT:"Rätsel {0}: {1} Punkte",weekTotal:" Wochensumme: {0}.",puzzleN:"Rätsel {0}",weekWait:"Morgen öffnet sich ein neues Rätsel",dare:"Freund herausfordern",dareMsg:"Ich habe bei diesem Tilecochet-Rätsel {0} Punkte in {1} geschafft. Schlägst du mich?",duelT:"Du wurdest herausgefordert!",duelP:"Bei diesem Rätsel stehen {0} Punkte in {1} gegen dich. Räum dasselbe Brett schneller und mit weniger Fehlern.",accept:"Annehmen",later:"Jetzt nicht",duelWin:"Gewonnen!",duelLose:"Diesmal nicht",duelTie:"Unentschieden!",duelText:"Du: {0} Punkte, {1}. Gegner: {2} Punkte, {3}.",sendBack:"Zurückfordern",copied:"Herausforderung kopiert. Füge sie in eine Nachricht ein.",badDare:"Der Link zur Herausforderung ist unvollständig.",cupOnly:"Goldpokal",coins:'Münzen <b>{0}</b>',keepGoing:'Weiterspielen',needCoins:'Nicht genug Münzen.',pCoins:'{0} Münzen',pCoinsD:'Für Extra-Herzen, Tipps, besondere Designs und die Rettung deiner Serie.',pStarter:'Starterpaket',pStarterD:'{0} Münzen und {1} Tipps. Nur einmal.',xHintsD:'Tausche Münzen gegen Tipps.',fixStreak:'Serie retten ({0})',fixDone:'Serie gerettet.',coinsPlus:' Münzen +{0}.',shop:'Shop',pNoAds:'Werbung entfernen',pNoAdsD:'Keine Werbung mehr zwischen den Leveln. Freiwillige Werbung bleibt verfügbar.',pStyles:'Alle Stein-Designs',pStylesD:'Schaltet sofort alle Designs frei.',pHints:'{0} Tipps',pHintsD:'Kommen auf dein Tipp-Konto.',owned:'Gekauft',thanks:'Danke! Dein Kauf wurde hinzugefügt.',name:'Deutsch',rush:'Auf Zeit',rushBest:'Rekord {0}',rushRound:'Brett {0}',rushHow:'Spiel gegen die Uhr. Jedes geräumte Brett bringt Zeit; ein blockierter Zug kostet {0} Sekunden.',rushText:'Geräumte Bretter: {0}. Rekord: {1}.',rushNew:' Neuer Rekord!',long:'Lange Pfeile',longHow:'Tippe einen Pfeil an, er gleitet mit der Spitze voran hinaus. Das geht nur, wenn der Weg vor seiner Spitze frei ist.',longT:'Lange Pfeile: Level {0} geschafft',playToday:'Heute spielen',calInfo:'{0} von {1} Tagen geschafft. Für den ganzen Monat gibt es einen Pokal.',trophyWon:' Monat komplett. Pokal gewonnen!',hintsPlus:' Tipps +{0}.',arrowAria:'Pfeil nach {0}',tag:'Schick alle Steine vom Brett.',streak:'Tagesserie <b>{0}</b>',stars:'Sterne <b>{0}</b>',hints:'Tipps <b>{0}</b>',play:'Spielen',level:'Level {0}',daily:'Tagesrätsel',dailyShort:'Täglich',dailyDone:'Geschafft. Morgen wieder',dailyBonus:'+{0} Tipps',levels:'Level',cleared:'{0} geschafft',styles:'Stein-Designs',stylesSub:'{0} von {1}',stylesHow:'Sterne aus geschafften Leveln schalten neue Designs für deine Steine frei. Besondere Designs kosten Münzen.',help:'So wird gespielt',helpSub:'5 Schritte',sound:'Ton',music:'Musik',lang:'Sprache',on:'an',off:'aus',rate:'Bewerten',share:'Teilen',privacy:'Datenschutz',back:'Zurück zum Start',
+ how:'Tippe einen Stein an, er gleitet in Pfeilrichtung. Räum das Brett leer. Ein blockierter Stein kostet ein Herz.',howMirror:'Neu: Weiße Balken lenken einen gleitenden Stein um die Ecke.',howStone:'Neu: Dunkle Felsen bewegen sich nie. Finde einen Weg außen herum.',howLock:'Neu: Ein gesperrter Stein öffnet sich, sobald so viele Steine weg sind, wie auf ihm steht.',howGate:'Neu: Ein Stein, der in einen leuchtenden Ring gleitet, kommt aus dem Zwilling heraus, in gleicher Richtung.',
+ hint:'Tipp',hintN:'Tipp ({0})',hintAd:'+{0} Tipps: Werbung ansehen',restart:'Neu starten',clearedT:'Level {0} geschafft',next:'Nächstes Level',dailyT:'Tagesrätsel geschafft',home:'Start',lost:'Keine Herzen mehr',again:'Noch einmal',adHeart:'Werbung ansehen für 1 Herz',timeUp:'Die Zeit ist um',timeText:'Es lagen noch {0} Steine auf dem Brett.',adTime:'Werbung ansehen für +{0} Sekunden',perfect:'Perfekt, kein blockierter Zug.',blocked:'Blockierte Züge: {0}.',lostTip:'Such vor dem Tippen einen Stein mit freiem Weg.',streakLine:' Serie: {0}. +{1} Tipps.',already:' Zählt für heute schon.',total:' Sterne gesamt: {0}.',newWorld:' Nächste Welt: {0}.',noAd:'Gerade ist keine Werbung verfügbar. Versuch es gleich noch einmal.',lockedMsg:'Gesperrt. Räum erst {0} weitere weg.',
+ steps:['<b>Tippe einen Stein an</b>, er gleitet in Pfeilrichtung.','Er muss den Rand erreichen. Ist etwas im Weg, ist der Zug <b>blockiert und kostet ein Herz</b>.','<b>Weiße Balken</b> lenken einen Stein um die Ecke. Spätere Welten bringen Felsen, gesperrte Steine und Portale.','In den Leveln gibt es <b>keine Zeit</b>: Spiel in deinem Tempo. Lust auf ein Rennen? Probier „Auf Zeit“.','<b>Ohne blockierten Zug gibt es 3 Sterne.</b> Sterne schalten Designs frei. Festgefahren? Der Tipp zeigt einen Stein, der raus kann.'],
+ ok:'Alles klar',exitT:'Spiel verlassen?',exitP:'Dein Fortschritt ist gespeichert.',stay:'Bleiben',exit:'Beenden',world:'Welt {0}',worlds:['Riff','Lagune','Tangwald','Korallenhöhle','Eisschelf','Tiefseegraben'],styleNames:['Klassisch','Kiesel','Juwel','Neon','Bonbon','Mitternacht','Champion'],use:'Nutzen',inUse:'Aktiv',shareText:'Tilecochet: Pfeil-Puzzle. Schick alle Steine vom Brett.',dirs:{U:'oben',R:'rechts',D:'unten',L:'links'},tileAria:'Stein nach {0}, Reihe {1}, Spalte {2}'},
+fr:{week:"Coupe de la semaine",weekInfo:"Tout le monde reçoit les sept mêmes puzzles, et un nouveau s’ouvre chaque jour. La vitesse rapporte des points ; les coups bloqués et les indices en coûtent. Ton meilleur score compte pour chaque puzzle.",daysLeft:"Jours restants : {0}",pts:"{0} points",tiers:["Coupe de bronze", "Coupe d’argent", "Coupe d’or"],nextTier:"{1} : encore {0} points",topTier:"Coupe d’or gagnée. Une nouvelle commence lundi.",cupWon:" Gagné : {0} !",weekT:"Puzzle {0} : {1} points",weekTotal:" Total de la semaine : {0}.",puzzleN:"Puzzle {0}",weekWait:"Un nouveau puzzle s’ouvre demain",dare:"Défier un ami",dareMsg:"J’ai fait {0} points en {1} sur ce puzzle Tilecochet. Tu peux me battre ?",duelT:"On te lance un défi !",duelP:"Le score à battre : {0} points en {1}. Vide le même plateau plus vite et avec moins d’erreurs.",accept:"Accepter",later:"Plus tard",duelWin:"Gagné !",duelLose:"Pas cette fois",duelTie:"Égalité !",duelText:"Toi : {0} points, {1}. Adversaire : {2} points, {3}.",sendBack:"Relancer le défi",copied:"Défi copié. Colle-le dans un message.",badDare:"Ce lien de défi est incomplet.",cupOnly:"Coupe d’or",coins:'Pièces <b>{0}</b>',keepGoing:'Continuer',needCoins:'Pas assez de pièces.',pCoins:'{0} pièces',pCoinsD:'Pour des cœurs en plus, des indices, des styles spéciaux et sauver ta série.',pStarter:'Pack de départ',pStarterD:'{0} pièces et {1} indices. Une seule fois.',xHintsD:'Échange des pièces contre des indices.',fixStreak:'Sauver la série ({0})',fixDone:'Série sauvée.',coinsPlus:' Pièces +{0}.',shop:'Boutique',pNoAds:'Retirer les pubs',pNoAdsD:'Plus de pubs entre les niveaux. Celles que tu choisis de voir restent disponibles.',pStyles:'Tous les styles de tuile',pStylesD:'Débloque tous les styles tout de suite.',pHints:'{0} indices',pHintsD:'Ajoutés à tes indices.',owned:'Acheté',thanks:'Merci ! Ton achat a été ajouté.',name:'Français',rush:'Contre la montre',rushBest:'Record {0}',rushRound:'Plateau {0}',rushHow:'Joue contre la montre. Chaque plateau vidé ajoute du temps ; un coup bloqué coûte {0} secondes.',rushText:'Plateaux vidés : {0}. Record : {1}.',rushNew:' Nouveau record !',long:'Longues flèches',longHow:'Touche une flèche et elle sort en glissant, pointe en avant. Elle ne sort que si la voie devant sa pointe est libre.',longT:'Longues flèches : niveau {0} réussi',playToday:'Jouer aujourd’hui',calInfo:'{0} jours sur {1} terminés. Termine le mois entier pour gagner un trophée.',trophyWon:' Mois terminé. Trophée gagné !',hintsPlus:' Indices +{0}.',arrowAria:'Flèche vers {0}',tag:'Fais sortir toutes les tuiles du plateau.',streak:'Série du jour <b>{0}</b>',stars:'Étoiles <b>{0}</b>',hints:'Indices <b>{0}</b>',play:'Jouer',level:'Niveau {0}',daily:'Défi du jour',dailyShort:'Du jour',dailyDone:'Terminé. À demain',dailyBonus:'+{0} indices',levels:'Niveaux',cleared:'{0} réussis',styles:'Styles de tuile',stylesSub:'{0} sur {1}',stylesHow:'Les étoiles des niveaux réussis débloquent de nouveaux styles pour tes tuiles. Les styles spéciaux coûtent des pièces.',help:'Comment jouer',helpSub:'5 étapes',sound:'Son',music:'Musique',lang:'Langue',on:'oui',off:'non',rate:'Noter',share:'Partager',privacy:'Confidentialité',back:'Retour à l’accueil',
+ how:'Touche une tuile pour l’envoyer dans le sens de sa flèche. Vide le plateau. Une tuile bloquée coûte un cœur.',howMirror:'Nouveau : les barres blanches font tourner la tuile au coin.',howStone:'Nouveau : les pierres sombres ne bougent jamais. Trouve un chemin autour.',howLock:'Nouveau : une tuile verrouillée s’ouvre quand le nombre de tuiles indiqué est sorti.',howGate:'Nouveau : une tuile qui entre dans un anneau lumineux ressort par son jumeau, dans le même sens.',
+ hint:'Indice',hintN:'Indice ({0})',hintAd:'+{0} indices : voir une pub',restart:'Recommencer',clearedT:'Niveau {0} réussi',next:'Niveau suivant',dailyT:'Défi du jour réussi',home:'Accueil',lost:'Plus de cœurs',again:'Réessayer',adHeart:'Voir une pub pour 1 cœur',timeUp:'Temps écoulé',timeText:'Il restait {0} tuiles sur le plateau.',adTime:'Voir une pub pour +{0} secondes',perfect:'Parfait, aucun coup bloqué.',blocked:'Coups bloqués : {0}.',lostTip:'Cherche une tuile dont le chemin est libre avant de toucher.',streakLine:' Série : {0}. +{1} indices.',already:' Déjà compté pour aujourd’hui.',total:' Total d’étoiles : {0}.',newWorld:' Monde suivant : {0}.',noAd:'Aucune pub disponible pour l’instant. Réessaie dans un moment.',lockedMsg:'Verrouillée. Sors-en encore {0} d’abord.',
+ steps:['<b>Touche une tuile</b> et elle glisse dans le sens de sa flèche.','Elle doit atteindre le bord. Si quelque chose gêne, le coup est <b>bloqué et coûte un cœur</b>.','Les <b>barres blanches</b> font tourner la tuile au coin. Les mondes suivants ajoutent pierres, tuiles verrouillées et portails.','Les niveaux n’ont <b>pas de chrono</b> : joue à ton rythme. Envie d’une course ? Essaie Contre la montre.','<b>Aucun coup bloqué rapporte 3 étoiles.</b> Les étoiles débloquent des styles. Coincé ? L’indice montre une tuile qui peut sortir.'],
+ ok:'Compris',exitT:'Quitter le jeu ?',exitP:'Ta progression est enregistrée.',stay:'Rester',exit:'Quitter',world:'Monde {0}',worlds:['Récif','Lagon','Forêt d’algues','Grotte de corail','Banquise','Fosse abyssale'],styleNames:['Classique','Galet','Gemme','Néon','Bonbon','Minuit','Champion'],use:'Utiliser',inUse:'Actif',shareText:'Tilecochet : puzzle de flèches. Fais sortir toutes les tuiles du plateau.',dirs:{U:'le haut',R:'la droite',D:'le bas',L:'la gauche'},tileAria:'Tuile vers {0}, ligne {1}, colonne {2}'}
+};
+const LANGS=Object.keys(L10N);
+
+/* ---------- page ---------- */
+if(typeof document!=='undefined'){
+const $=id=>document.getElementById(id);
+const grid=$('grid'),reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ARROW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 11l7-7 7 7"/></svg>';
+const HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-10-9.3C.3 8.300 2.200 4 6.200 4c2.200 0 3.900 1.200 5.800 3.400C13.900 5.200 15.600 4 17.800 4c4 0 5.900 4.300 4.200 7.700C19.500 16.400 12 21 12 21z"/></svg>';
+const ADS=window.AndroidAds||null; // present only inside the Android app
+const START_HINTS=5,AD_HINTS=2,DAILY_HINTS=2,PAST_HINTS=1,WEEK_BONUS=3,AD_TIME=60,CAL_BACK=3;
+const SVGNS='http://www.w3.org/2000/svg';
+// Background colours of the six worlds (sea, board, cell); after the sixth they repeat.
+const PALETTES=[['#f4e9d2','#fffaf0','#efe2c6'],['#d6eee0','#fbfff9','#c5e3d2'],['#d6e8f5','#fafdff','#c3dbec'],['#f6dcdf','#fffafa','#eccace'],['#e4ddf4','#fcfbff','#d3c9ea'],['#f8dfc6','#fffaf4','#eecdac']];
+const STYLES=['classic','pebble','gem','neon','candy','night','gold'],STYLE_COST=[0,20,50,100,0,0,0],STYLE_COINS=[0,0,0,0,300,600,0],CUP_STYLE=6; // the last one comes with a gold Weekly Cup
+const DARE_URL='https://polatkanorhan-ctrl.github.io/tilecochet/?c=',CAN_DARE=true;
+const COIN='<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/></svg>';
+
+/* Saved progress. level = highest unlocked level; hints = a wallet that carries across levels. */
+const KEY='tilecochet.save';
+let P={level:1,stars:{},hints:START_HINTS,wins:0,muted:false,music:true,lang:'',style:'classic',daily:{last:'',streak:0,best:0},long:{level:1,stars:{}},rush:{best:0}};
+try{
+  const raw=localStorage.getItem(KEY);
+  if(raw)P=Object.assign(P,JSON.parse(raw));
+  else{ // progress from the first release
+    P.level=Math.max(1,parseInt(localStorage.getItem('bounceout.level'))||1);
+    P.stars=JSON.parse(localStorage.getItem('bounceout.stars'))||{};
+  }
+}catch(e){}
+if(!P.stars||typeof P.stars!=='object')P.stars={};
+if(!P.daily||typeof P.daily!=='object')P.daily={last:'',streak:0,best:0};
+if(!P.daily.done||typeof P.daily.done!=='object')P.daily.done={};
+if(!Array.isArray(P.daily.trophies))P.daily.trophies=[];
+if(P.daily.last)P.daily.done[P.daily.last]=1;   // saves from before the calendar only knew the last finished day
+if(!P.long||typeof P.long!=='object')P.long={level:1,stars:{}};
+if(!P.long.stars||typeof P.long.stars!=='object')P.long.stars={};
+P.long.level=Math.max(1,P.long.level|0);
+if(!P.rush||typeof P.rush!=='object')P.rush={best:0};
+P.rush.best=Math.max(0,P.rush.best|0);
+P.level=Math.max(1,P.level|0);P.hints=Math.max(0,P.hints|0);
+P.coins=typeof P.coins==='number'?Math.max(0,P.coins|0):START_COINS;   // a save from before coins starts with the welcome amount too
+if(!Array.isArray(P.bought))P.bought=[];
+if(!P.week||typeof P.week!=='object')P.week={key:'',best:{},tier:0};
+if(!P.week.best||typeof P.week.best!=='object')P.week.best={};
+if(!Array.isArray(P.cups)||P.cups.length!==3)P.cups=[0,0,0];   // weeks that ended with bronze, silver and gold (counted as they are won)
+if(!L10N[P.lang]){const l=(navigator.language||'en').toLowerCase().slice(0,2);P.lang=L10N[l]?l:'en'}
+if(STYLES.indexOf(P.style)<0)P.style='classic';
+function save(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
+const t=(k,...a)=>{const v=L10N[P.lang][k];return typeof v==='string'?v.replace(/\{(\d)\}/g,(m,i)=>a[i]):v};
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+// This week's cup; a new week starts an empty one.
+function week(){const k=mondayOf(new Date());if(P.week.key!==k){P.week={key:k,best:{},tier:0};save()}return P.week}
+const weekDay=()=>(new Date().getDay()+6)%7;
+const weekTotal=()=>Object.values(week().best).reduce((a,b)=>a+b,0);
+const today=()=>dayKey(new Date());
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return dayKey(d)};
+const dayBefore=()=>{const d=new Date();d.setDate(d.getDate()-2);return dayKey(d)};
+// The last day that counts for the streak: the last finished daily puzzle, or a later day paid for with a streak repair.
+const streakLast=()=>P.daily.saved&&P.daily.saved>P.daily.last?P.daily.saved:P.daily.last;
+const liveStreak=()=>(streakLast()===today()||streakLast()===yesterday())?P.daily.streak:0;
+const totalStars=()=>Object.values(P.stars).concat(Object.values(P.long.stars)).reduce((a,b)=>a+b,0);
+// What the Play store offers right now: {id:{price,owned}}. Empty outside the app and while nothing is on sale.
+const HINT_PACKS={hints_15:15,hints_50:50},COIN_PACKS={coins_400:400,coins_1500:1500},STARTER_COINS=500,STARTER_HINTS=10;
+function storeInfo(){try{return ADS&&ADS.storeJson?JSON.parse(ADS.storeJson()||'{}'):{}}catch(e){return {}}}
+const owns=id=>{const o=storeInfo()[id];return !!(o&&o.owned)};
+const styleOpen=i=>owns('all_styles')||(i===CUP_STYLE?P.cups[2]>0:STYLE_COINS[i]?P.bought.indexOf(STYLES[i])>=0:totalStars()>=STYLE_COST[i]);
+const coinLine=n=>n+COIN;
+// The starter pack is bought once; what is in it is handed over the first time the store reports it as owned.
+function claimStarter(){if(owns('starter_pack')&&!P.starterGiven){P.starterGiven=true;P.coins+=STARTER_COINS;P.hints+=STARTER_HINTS;save();$('homeMsg').textContent=t('thanks')}}
+const ROMAN=['','II','III','IV','V','VI','VII','VIII','IX','X'];
+function worldName(w){const lap=Math.floor(w/6);return t('worlds')[w%6]+(lap?' '+(ROMAN[lap]||lap+1):'')}
+function paint(w){const p=PALETTES[w%6],s=document.documentElement.style;s.setProperty('--sea',p[0]);s.setProperty('--board',p[1]);s.setProperty('--cell',p[2])}
+
+let S=null,cur=null,page=0,ac=null,screen='home',calY=0,calM=0;
+/* ---------- sound and music (synthesized; the audio context is created on the first tap) ---------- */
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}return ac}
+function tone(freq,dur,type,vol,delay){
+  if(P.muted||!audio())return;
+  try{
+    const o=ac.createOscillator(),g=ac.createGain(),at=ac.currentTime+(delay||0);
+    o.type=type||'triangle';o.frequency.value=freq;g.gain.setValueAtTime(vol||.12,at);g.gain.exponentialRampToValueAtTime(.001,at+dur);
+    o.connect(g);g.connect(ac.destination);o.start(at);o.stop(at+dur);
+  }catch(e){}
+}
+// A quiet four-bar loop: a soft arpeggio over a bass note. Each world plays it in its own key.
+const CHORDS=[[0,4],[-3,3],[-7,4],[-5,4]],ARP=[0,2,1,2,3,2,1,2],KEYS=[0,2,-2,3,-4,5],BEAT=.34;
+let nextNote=0,beat=0,musicWorld=0;
+function note(freq,at,dur,vol,type){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(vol,at+.03);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
+  o.connect(g);g.connect(ac.destination);o.start(at);o.stop(at+dur+.02);
+}
+setInterval(()=>{
+  if(!ac||!P.music||document.hidden){nextNote=0;return}
+  try{
+    if(nextNote<ac.currentTime)nextNote=ac.currentTime+.05;
+    while(nextNote<ac.currentTime+.5){
+      const ch=CHORDS[Math.floor(beat/8)%4],root=KEYS[musicWorld%6]+ch[0],tones=[root,root+7,root+12,root+12+ch[1]];
+      const hz=s=>220*Math.pow(2,s/12);
+      note(hz(tones[ARP[beat%8]]),nextNote,.55,.028,'sine');
+      if(beat%8===0)note(hz(root-12),nextNote,BEAT*7.5,.04,'triangle');
+      nextNote+=BEAT;beat++;
+    }
+  }catch(e){}
+},160);
+addEventListener('pointerdown',audio);
+
+/* ---------- screens ---------- */
+function show(name){
+  screen=name;
+  for(const id of ['home','levels','styles','cal','week','game'])$(id).hidden=id!==name;
+  if(name==='home'){musicWorld=worldOf(P.level);paint(musicWorld);drawHome()}
+  if(name==='levels')drawLevels();
+  if(name==='styles')drawStyles();
+  if(name==='cal'){paint(5);drawCal()}
+  if(name==='week'){paint(0);drawWeek()}
+}
+const weekNext=()=>{const w=week(),d=weekDay();for(let i=0;i<=d;i++)if(!w.best[i])return i;return -1};
+function drawWeek(){
+  const w=week(),d=weekDay(),sum=weekTotal(),tier=cupTier(sum),top=CUPS[2]*1.1,box=$('wk'),next=weekNext();
+  $('weekCups').textContent='🏆 '+P.cups.reduce((a,b)=>a+b,0);
+  $('weekLine').textContent=t('pts',sum)+' · '+(tier<3?t('nextTier',CUPS[tier]-sum,t('tiers')[tier]):t('topTier'))+(tier<3?' · '+t('daysLeft',7-d):'');
+  $('cupbar').innerHTML='<i style="width:'+Math.min(100,sum/top*100)+'%"></i>'+CUPS.map(c=>'<s style="left:'+c/top*100+'%"></s>').join('');
+  $('cups').innerHTML=t('tiers').map((x,i)=>'<div class="'+(i<tier?'won':'')+'">'+x+'<small>'+CUPS[i]+' · '+coinLine('+'+CUP_COINS[i])+'</small></div>').join('');
+  box.innerHTML='';
+  for(let i=0;i<7;i++){
+    const b=document.createElement('button'),got=w.best[i],name=new Date(2024,0,1+i).toLocaleDateString(P.lang,{weekday:'short'});
+    b.type='button';b.className='day'+(got?' done':i===next?' cur':'');b.disabled=i>d;
+    b.innerHTML=(got||(i>d?'🔒':'–'))+'<small>'+name+'</small>';b.setAttribute('aria-label',t('puzzleN',i+1)+', '+name+(got?', '+t('pts',got):''));
+    b.addEventListener('click',()=>playWeek(i));box.appendChild(b);
+  }
+  $('weekPlay').hidden=next<0;$('weekPlayT').textContent=t('play');$('weekPlaySub').textContent=next<0?'':t('puzzleN',next+1);
+  $('weekInfo').textContent=(next<0&&d<6?t('weekWait')+'. ':'')+t('weekInfo');
+}
+function playWeek(i){const w=week();if(i<0||i>weekDay())return drawWeek();play({type:'week',week:w.key,i})}
+// The month on show: finished days are filled, any day up to today can be played, a full month earns a trophy.
+function drawCal(){
+  const now=new Date(),first=new Date(calY,calM,1),days=new Date(calY,calM+1,0).getDate(),lead=(first.getDay()+6)%7,tk=today(),g=$('calgrid');
+  let done=0;g.innerHTML='';
+  for(let i=0;i<7;i++){const h=document.createElement('span');h.textContent=new Date(2024,0,1+i).toLocaleDateString(P.lang,{weekday:'narrow'});g.appendChild(h)}
+  for(let i=0;i<lead;i++)g.appendChild(document.createElement('span'));
+  for(let d=1;d<=days;d++){
+    const key=dayKey(new Date(calY,calM,d)),b=document.createElement('button'),ok=!!P.daily.done[key];if(ok)done++;
+    b.type='button';b.className='day'+(ok?' done':'')+(key===tk?' cur':'');b.disabled=key>tk;b.textContent=d;
+    b.setAttribute('aria-label',new Date(calY,calM,d).toLocaleDateString(P.lang,{day:'numeric',month:'long'})+(ok?' ✓':''));
+    b.addEventListener('click',()=>play({type:'daily',date:key}));g.appendChild(b);
+  }
+  const back=(now.getFullYear()-calY)*12+now.getMonth()-calM;
+  $('calMonth').textContent=first.toLocaleDateString(P.lang,{month:'long',year:'numeric'});
+  $('calPrev').disabled=back>=CAL_BACK;$('calNext').disabled=back<=0;
+  $('calInfo').textContent=t('calInfo',done,days);$('calTrophy').textContent='🏆 '+P.daily.trophies.length;
+  const doneToday=!!P.daily.done[tk];
+  $('calPlayT').textContent=t('playToday');$('calPlaySub').textContent=doneToday?t('dailyDone'):t('dailyBonus',DAILY_HINTS);
+}
+const CHIP_COIN='<path fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zm-1.200 5h2.400v8h-2.400z"/>';
+const CHIP_FLAME='<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2 1-4 2-5 0 2 1 3 2 3 0-4 1-7 2-10z"/>',CHIP_STAR='<path d="M12 2l3 6.500 7 .9-5.200 4.800 1.400 7L12 17.700 5.800 21.200l1.400-7L2 9.400l7-.9z"/>',CHIP_BULB='<path d="M12 2a7 7 0 0 0-4 12.700V17h8v-2.300A7 7 0 0 0 12 2zM9 19h6v1.500a1.500 1.500 0 0 1-1.500 1.500h-3A1.500 1.500 0 0 1 9 20.500z"/>';
+// A status chip: icon and number; the full wording stays available to screen readers.
+function chip(id,icon,html){const e=$(id),m=/<b>(.*?)<\/b>/.exec(html);e.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icon+'</svg><b>'+(m?m[1]:'')+'</b>';e.setAttribute('aria-label',html.replace(/<[^>]+>/g,''))}
+function drawHome(){
+  const st=liveStreak(),doneToday=!!P.daily.done[today()];
+  chip('chipStreak',CHIP_FLAME,t('streak',st));chip('chipStars',CHIP_STAR,t('stars',totalStars()));chip('chipHints',CHIP_BULB,t('hints',P.hints));chip('chipCoins',CHIP_COIN,t('coins',P.coins));
+  $('playSub').textContent=t('level',P.level)+' · '+worldName(worldOf(P.level));
+  $('dailyBtn').classList.toggle('done',doneToday);
+  $('dailySub').textContent=doneToday?t('dailyDone'):t('dailyBonus',DAILY_HINTS);
+  $('longSub').textContent=t('level',P.long.level);$('rushSub').textContent=t('rushBest',P.rush.best);
+  $('levelsSub').textContent=t('cleared',P.level-1);
+  {const w=weekTotal(),k=cupTier(w);$('weekSub').textContent=k?t('tiers')[k-1]:w?t('pts',w):t('daysLeft',7-weekDay())}
+  $('stylesSub').textContent=t('stylesSub',STYLES.filter((s,i)=>styleOpen(i)).length,STYLES.length);
+  $('soundSub').textContent=t(P.muted?'off':'on');$('soundBtn').setAttribute('aria-pressed',String(!P.muted));
+  $('musicSub').textContent=t(P.music?'on':'off');$('musicBtn').setAttribute('aria-pressed',String(!!P.music));
+  $('langSub').textContent=t('name');
+  const offers=storeInfo(),open=Object.keys(offers).filter(id=>!offers[id].owned);
+  const first=offers.starter_pack&&!offers.starter_pack.owned?'starter_pack':open[0];
+  $('shopSub').textContent=first?offers[first].price+(open.length>1?' +':''):'';
+  const fix=canRepair(streakLast(),P.daily.streak,dayBefore());
+  $('fixRow').hidden=!fix;if(fix){$('fixT').textContent=t('fixStreak',P.daily.streak);$('fixSub').innerHTML=coinLine(COST_STREAK)}
+}
+function drawShop(){
+  const offers=storeInfo(),box=$('shopList');box.innerHTML='';
+  $('shopCoins').innerHTML=coinLine(P.coins);
+  const card=(name,desc,label,off,act,cls)=>{
+    const c=document.createElement('div');c.className='card'+(cls?' '+cls:'');
+    c.innerHTML='<b>'+name+'<small>'+desc+'</small></b>';
+    const b=document.createElement('button');b.type='button';b.disabled=off;b.innerHTML=label;
+    b.addEventListener('click',act);c.appendChild(b);box.appendChild(c);
+  };
+  const sell=(id,name,desc,cls)=>{
+    const o=offers[id];if(!o)return;
+    card(name,desc,o.owned?t('owned'):o.price,!!o.owned,()=>{try{ADS.buy(id)}catch(e){}},o.owned?'on':cls);
+  };
+  if(offers.starter_pack&&!offers.starter_pack.owned)sell('starter_pack',t('pStarter'),t('pStarterD',STARTER_COINS,STARTER_HINTS),'deal');
+  for(const id in COIN_PACKS)sell(id,t('pCoins',COIN_PACKS[id]),t('pCoinsD'));
+  // Coins for hints: works everywhere, also where nothing is on sale.
+  card(t('pHints',HINTS_FOR_COINS),t('xHintsD'),coinLine(COST_HINTS),false,()=>{
+    if(!spend(COST_HINTS))return;
+    P.hints+=HINTS_FOR_COINS;save();if(S)draw();drawHome();drawShop();
+  });
+  sell('remove_ads',t('pNoAds'),t('pNoAdsD'));sell('all_styles',t('pStyles'),t('pStylesD'));
+  sell('hints_15',t('pHints',15),t('pHintsD'));sell('hints_50',t('pHints',50),t('pHintsD'));
+}
+function openShop(msg){$('homeMsg').textContent='';$('shopMsg').textContent=msg||'';drawShop();modal('shopBox',true)}
+// Takes coins for something. Without enough of them the shop opens and says so, and nothing is taken.
+function spend(n){
+  if(P.coins<n){openShop(t('needCoins'));return false}
+  P.coins-=n;save();return true;
+}
+function starRow(n){return '<i>'+[1,2,3].map(i=>i<=n?'★':'<s>★</s>').join('')+'</i>'}
+function drawLevels(){
+  const pages=worldOf(P.level)+1;page=Math.max(0,Math.min(page,pages-1));paint(page);
+  const g=$('lvgrid');g.innerHTML='';
+  for(let i=1;i<=WORLD_SIZE;i++){
+    const n=page*WORLD_SIZE+i,b=document.createElement('button');
+    b.type='button';b.className='lv'+(n===P.level?' cur':'');b.disabled=n>P.level;
+    b.setAttribute('aria-label',t('level',n));
+    b.innerHTML=n+(n<P.level?starRow(P.stars[n]||0):'<i></i>');
+    b.addEventListener('click',()=>play({type:'level',n}));g.appendChild(b);
+  }
+  $('levelsTitle').textContent=worldName(page);$('pgText').textContent=t('world',page+1);
+  $('pgPrev').disabled=page<=0;$('pgNext').disabled=page>=pages-1;
+  $('levelsStars').textContent='★ '+totalStars();
+}
+function drawStyles(){
+  const have=totalStars(),box=$('cards');box.innerHTML='';
+  $('stylesStars').innerHTML='★ '+have+' · '+coinLine(P.coins);
+  STYLES.forEach((s,i)=>{
+    const open=styleOpen(i),on=P.style===s,price=STYLE_COINS[i],card=document.createElement('div');
+    card.className='card'+(on?' on':'');card.dataset.style=s;
+    card.innerHTML='<div class="pvrow">'+['U','R','D','L'].map(d=>'<div class="tile '+d+'"><span>'+ARROW+'</span></div>').join('')+'</div><b>'+t('styleNames')[i]+'</b>';
+    const b=document.createElement('button');b.type='button';b.disabled=on||(!open&&!price);
+    b.innerHTML=on?t('inUse'):open?t('use'):i===CUP_STYLE?'🏆 '+t('cupOnly'):price?coinLine(price):'★ '+STYLE_COST[i];
+    b.addEventListener('click',()=>{
+      if(!open){if(!spend(price))return;P.bought.push(s)}
+      P.style=s;save();drawStyles();
+    });
+    card.appendChild(b);box.appendChild(card);
+  });
+}
+
+/* ---------- a round ---------- */
+function tipFor(n){return n<=2?'how':n<=5?'howMirror':n>=16&&n<=18?'howStone':n>=31&&n<=33?'howLock':n>=46&&n<=48?'howGate':''}
+function play(what){cur=what;show('game');start()}
+function newRush(){play({type:'rush',round:1,time:RUSH_START,seed:Math.floor(Math.random()*1e9),adUsed:false,newBest:false})}
+function start(){
+  if(cur.type==='long')return startLong();
+  const daily=cur.type==='daily',rush=cur.type==='rush',wk=cur.type==='week';
+  const L=daily?makeDaily(cur.date):wk?makeWeek(cur.week,cur.i):rush?makeLevel(rushDifficulty(cur.round),cur.seed+cur.round*101):makeLevel(cur.n);
+  S={n:L.n,B:{mirrors:L.mirrors,stones:L.stones,portals:L.portals},tiles:new Map(),hearts:3,mistakes:0,cleared:0,over:false,timeout:false,
+     timed:rush,time:rush?cur.time:0,total:L.tiles.size,count:wk||!!cur.duel,spent:0,used:0};
+  musicWorld=daily?5:wk?cur.i%6:rush?(cur.round-1)%6:worldOf(cur.n);paint(musicWorld);
+  grid.innerHTML='';grid.parentNode.classList.remove('dark');grid.dataset.style=P.style;const pct=100/S.n;
+  const place=(el,r,c)=>{el.style.left=c*pct+'%';el.style.top=r*pct+'%';el.style.width=el.style.height=pct+'%'};
+  const add=(cls,k,html)=>{const e=document.createElement('div');e.className=cls;e.innerHTML=html||'<i></i>';place(e,Math.floor(k/S.n),k%S.n);grid.appendChild(e)};
+  const seen=new Set();let pair=0;
+  for(let k=0;k<S.n*S.n;k++)add('cellbg',k,' ');
+  for(let k=0;k<S.n*S.n;k++){
+    const m=L.mirrors.get(k);if(m)add('mirror '+(m==='/'?'fwd':'back'),k);
+    if(L.stones.has(k))add('stone',k);
+    const p=L.portals.get(k);
+    if(p!==undefined&&!seen.has(k)){const cls='gate '+(pair++?'b':'a');add(cls,k);add(cls,p);seen.add(k);seen.add(p)}
+  }
+  for(const [k,dir] of L.tiles){
+    const r=Math.floor(k/S.n),c=k%S.n,b=document.createElement('button'),need=L.locks.get(k)||0;
+    b.type='button';b.className='tile '+dir+(need?' locked':'');b.setAttribute('aria-label',t('tileAria',t('dirs')[dir],r+1,c+1));
+    b.innerHTML='<span>'+ARROW+'</span><b class="lk">'+need+'</b>';place(b,r,c);b.addEventListener('click',()=>tap(k));
+    grid.appendChild(b);S.tiles.set(k,{dir,el:b,r,c,need});
+  }
+  $('overlay').classList.remove('show');$('overlay').querySelectorAll('.cf').forEach(e=>e.remove());$('msg').textContent='';
+  $('level').textContent=cur.duel?'🎯 '+cur.duel.pts:daily?t('dailyShort'):wk?(cur.i+1)+'/7':rush?t('rushRound',cur.round):t('level',cur.n);
+  const tip=cur.duel?(P.level<=2?'how':''):daily||wk||rush?'':tipFor(cur.n);$('how').hidden=!(tip||(rush&&cur.round===1));$('how').textContent=tip?t(tip):rush?t('rushHow',RUSH_PENALTY):'';
+  $('timer').hidden=!S.timed&&!S.count;$('hearts').hidden=rush;
+  draw();
+}
+// A long-arrows board: the arrows are drawn in one SVG laid over the grid, one unit per cell.
+function startLong(){
+  const L=makeLong(cur.n);
+  S={n:L.n,long:true,tiles:new Map(),occ:new Set(),hearts:3,mistakes:0,cleared:0,over:false,timeout:false,timed:false,time:0,total:L.arrows.length,count:!!cur.duel,spent:0,used:0};
+  musicWorld=Math.floor((cur.n-1)/5)%6;paint(musicWorld);
+  grid.innerHTML='';grid.parentNode.classList.add('dark');grid.dataset.style=P.style;const pct=100/S.n;
+  for(let k=0;k<S.n*S.n;k++)if(L.ok[k]){
+    const e=document.createElement('div');e.className='cellbg dot';e.style.left=(k%S.n)*pct+'%';e.style.top=Math.floor(k/S.n)*pct+'%';e.style.width=e.style.height=pct+'%';grid.appendChild(e);
+  }
+  const svg=document.createElementNS(SVGNS,'svg');svg.setAttribute('viewBox','0 0 '+S.n+' '+S.n);svg.setAttribute('class','arrows');
+  L.arrows.forEach((a,id)=>{
+    const pts=a.cells.map(k=>[(k%S.n)+.5,Math.floor(k/S.n)+.5]),d='M'+pts.map(p=>p.join(' ')).join('L');
+    const [dr,dc]=DIRS[a.dir],[hx,hy]=pts[pts.length-1],g=document.createElementNS(SVGNS,'g');
+    const tip=(hx+dc*.46)+' '+(hy+dr*.46),l=(hx-dc*.1-dr*.36)+' '+(hy-dr*.1+dc*.36),r=(hx-dc*.1+dr*.36)+' '+(hy-dr*.1-dc*.36);
+    g.setAttribute('class','arw '+a.dir);g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label',t('arrowAria',t('dirs')[a.dir]));
+    g.innerHTML='<path class="hit" d="'+d+'"/><path class="body" d="'+d+'"/><path class="head" d="M'+tip+'L'+l+'L'+r+'Z"/>';
+    g.addEventListener('click',()=>tapLong(id));
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tapLong(id)}});
+    svg.appendChild(g);for(const k of a.cells)S.occ.add(k);
+    S.tiles.set(id,{cells:a.cells,dir:a.dir,el:g,r:Math.floor(a.cells[a.cells.length-1]/S.n),c:a.cells[a.cells.length-1]%S.n});
+  });
+  grid.appendChild(svg);
+  $('overlay').classList.remove('show');$('overlay').querySelectorAll('.cf').forEach(e=>e.remove());$('msg').textContent='';
+  $('level').textContent=cur.duel?'🎯 '+cur.duel.pts:t('level',cur.n);
+  $('how').hidden=cur.duel?P.long.level>2:cur.n>2;$('how').textContent=t('longHow');
+  $('timer').hidden=!S.count;$('hearts').hidden=false;
+  draw();
+}
+function tapLong(id){
+  if(S.over)return;const a=S.tiles.get(id);if(!a)return;
+  $('msg').textContent='';
+  const [dr,dc]=DIRS[a.dir],ray=rayCells(S.n,S.occ,a.r,a.c,a.dir);   // an arrow never lies across its own way out
+  if(!ray){
+    a.el.classList.add('bad');setTimeout(()=>a.el.classList.remove('bad'),320);
+    if(!reduce)a.el.animate({transform:['translate(0,0)','translate('+dc*.2+'px,'+dr*.2+'px)','translate(0,0)']},{duration:260});
+    S.hearts--;S.mistakes++;draw();tone(140,.18,'square',.07);
+    if(S.hearts<=0)finish(false);
+    return;
+  }
+  S.tiles.delete(id);for(const k of a.cells)S.occ.delete(k);
+  a.el.classList.remove('hint');a.el.style.pointerEvents='none';a.el.removeAttribute('tabindex');
+  tone(392+Math.min(S.cleared++,24)*22,.13);
+  // The slide: the body is a dash that runs along its own path and on past the edge; the head rides in front.
+  const len=a.cells.length-1,ext=ray.length+len+1.6,body=a.el.querySelector('.body'),head=a.el.querySelector('.head');
+  const o={duration:reduce?1:Math.min(140+55*ext,720),easing:'ease-in',fill:'forwards'};
+  body.setAttribute('d',body.getAttribute('d')+'l'+dc*ext+' '+dr*ext);body.style.strokeDasharray=len+' '+(ext+len+2);
+  body.animate({strokeDashoffset:[0,-ext]},o);
+  head.animate({transform:['translate(0,0)','translate('+dc*ext+'px,'+dr*ext+'px)']},o).onfinish=()=>a.el.remove();
+  if(S.tiles.size===0){const round=S;setTimeout(()=>{if(S===round&&!S.over)finish(true)},reduce?0:o.duration)}
+}
+function clock(){const s=S.count?Math.floor(S.spent):Math.max(0,Math.ceil(S.time));$('timer').textContent=mmss(s);$('timer').classList.toggle('low',!S.count&&s<=15)}
+function draw(){
+  $('hearts').innerHTML=[0,1,2].map(i=>HEART.replace('<svg','<svg class="'+(i<S.hearts?'':'lost')+'"')).join('');
+  $('hintBtn').textContent=P.hints>0?t('hintN',P.hints):(ADS?t('hintAd',AD_HINTS):t('hintN',0));
+  $('hintBtn').disabled=S.over||(P.hints<=0&&!ADS);
+  $('restartBtn').textContent=t('restart');
+  if(S.timed||S.count)clock();
+}
+const locked=tl=>tl.need>S.cleared;
+function occupiedExcept(key){const o=new Set(S.tiles.keys());o.delete(key);return o}
+function tap(k){
+  if(S.over)return;const tl=S.tiles.get(k);if(!tl)return;
+  const shake=()=>{tl.el.classList.remove('shake');void tl.el.offsetWidth;tl.el.classList.add('shake')};
+  if(locked(tl)){shake();tone(180,.12,'square',.05);$('msg').textContent=t('lockedMsg',tl.need-S.cleared);return}
+  $('msg').textContent='';
+  const p=trace(S.n,occupiedExcept(k),S.B,tl.r,tl.c,tl.dir);
+  if(!p.exit){
+    shake();S.mistakes++;tone(140,.18,'square',.07);
+    if(cur.type==='rush'){S.time-=RUSH_PENALTY;if(S.time<=0)timeUp();else draw();return}
+    S.hearts--;draw();
+    if(S.hearts<=0)finish(false);
+    return;
+  }
+  S.tiles.delete(k);tl.el.disabled=true;tl.el.classList.remove('hint');
+  tone(392+Math.min(S.cleared++,24)*22,.13);if(p.bounces)tone(988,.07,'sine',.07,.06);
+  for(const o of S.tiles.values())if(o.need){
+    const left=o.need-S.cleared;o.el.querySelector('.lk').textContent=Math.max(left,0);
+    if(left<=0&&o.el.classList.contains('locked')){o.el.classList.remove('locked');o.el.classList.add('open');tone(660,.16,'sine',.08,.1)}
+  }
+  // The slide: one keyframe per cell. Inside a portal the tile is invisible, so it seems to jump to the twin.
+  const pct=100/S.n,frames=[{left:tl.c*pct+'%',top:tl.r*pct+'%',opacity:1}];
+  p.cells.forEach(([r,c,tag],i)=>frames.push({left:c*pct+'%',top:r*pct+'%',opacity:tag||i===p.cells.length-1?0:1}));
+  const a=tl.el.animate(frames,{duration:reduce?1:Math.min(90*p.cells.length,800),easing:'linear',fill:'forwards'});
+  a.onfinish=()=>tl.el.remove();
+  if(S.tiles.size===0){const round=S;setTimeout(()=>{if(S===round&&!S.over)(cur.type==='rush'?rushNext:finish)(true)},reduce?0:350)}
+}
+// Time attack: a cleared board adds time and the next one starts at once.
+function rushNext(){
+  cur.time=S.time+rushBonus(S.total);
+  if(cur.round>P.rush.best){P.rush.best=cur.round;cur.newBest=true}
+  P.coins+=COIN_RUSH;save();
+  cur.round++;[523,784].forEach((f,i)=>tone(f,.16,'triangle',.1,i*.08));start();
+}
+function confetti(){
+  if(reduce)return;const ov=$('overlay'),cols=['var(--up)','var(--right)','var(--down)','var(--left)','var(--gateA)'];
+  for(let i=0;i<22;i++){const e=document.createElement('i');e.className='cf';e.style.left=Math.random()*100+'%';e.style.background=cols[i%cols.length];e.style.animationDelay=Math.random()*.5+'s';ov.appendChild(e)}
+}
+function finish(won){
+  const daily=cur.type==='daily',long=cur.type==='long',wk=cur.type==='week',duel=cur.duel;
+  S.over=true;S.timeout=false;S.sec=Math.max(1,Math.round(S.spent));S.pts=points(S.total,S.sec,S.mistakes,S.used);S.beat=!!(won&&duel&&S.pts>duel.pts);
+  const stars=won?(S.mistakes===0?3:S.mistakes===1?2:1):0;
+  $('ovStars').innerHTML=won?[1,2,3].map(i=>'<span class="'+(i<=stars?'':'off')+'">★</span>').join(''):'';
+  $('ovAdBtn').hidden=won||!ADS;$('ovAdBtn').textContent=t('adHeart');$('ovCoinBtn').hidden=won;$('ovCoinBtn').innerHTML=t('keepGoing')+' · '+coinLine(COST_HEART);$('ovHomeBtn').hidden=won&&!duel&&(daily||wk);$('ovDareBtn').hidden=!won||!CAN_DARE||S.beat;$('ovDareBtn').textContent=t('dare');$('ovHomeBtn').textContent=t('home');
+  let text=won?(S.mistakes===0?t('perfect'):t('blocked',S.mistakes)):t('lostTip');
+  if(won&&duel){
+    // Someone else's board: it only settles the challenge and never moves this player's own levels, calendar or cup.
+    text=t('duelText',S.pts,mmss(S.sec),duel.pts,mmss(duel.sec));
+    $('ovTitle').textContent=t(S.beat?'duelWin':S.pts===duel.pts?'duelTie':'duelLose');$('ovBtn').textContent=t(S.beat&&CAN_DARE?'sendBack':'again');
+  }else if(won&&wk){
+    const w=week();
+    if(w.key===cur.week){
+      w.best[cur.i]=Math.max(w.best[cur.i]||0,S.pts);
+      const sum=weekTotal(),tier=cupTier(sum);text+=t('weekTotal',sum);
+      if(tier>w.tier){
+        // Each cup of the week pays once; the shelf keeps only the best one of a week.
+        let c=0,h=0;for(let i=w.tier;i<tier;i++){c+=CUP_COINS[i];h+=CUP_HINTS[i]}
+        if(w.tier)P.cups[w.tier-1]--;P.cups[tier-1]++;w.tier=tier;P.coins+=c;P.hints+=h;
+        text+=t('cupWon',t('tiers')[tier-1])+t('coinsPlus',c)+(h?t('hintsPlus',h):'');
+      }
+    }
+    $('ovTitle').textContent=t('weekT',cur.i+1,S.pts);$('ovBtn').textContent=t('ok');
+  }else if(won&&daily){
+    // Only today's puzzle counts for the streak; an earlier day fills the calendar and gives a smaller reward.
+    const first=!P.daily.done[cur.date],isToday=cur.date===today(),month=cur.date.slice(0,7);
+    if(first){
+      P.daily.done[cur.date]=1;
+      if(isToday){
+        P.daily.streak=nextStreak(streakLast(),P.daily.streak,cur.date,yesterday());
+        P.daily.last=cur.date;P.daily.best=Math.max(P.daily.best||0,P.daily.streak);
+        const bonus=DAILY_HINTS+(P.daily.streak%7===0?WEEK_BONUS:0);P.hints+=bonus;P.coins+=COIN_DAILY;
+        text+=t('streakLine',P.daily.streak,bonus)+t('coinsPlus',COIN_DAILY);
+      }else{P.hints+=PAST_HINTS;P.coins+=COIN_PAST;text+=t('hintsPlus',PAST_HINTS)+t('coinsPlus',COIN_PAST)}
+      if(monthDone(P.daily.done,month)&&P.daily.trophies.indexOf(month)<0){P.daily.trophies.push(month);text+=t('trophyWon')}
+    }else if(isToday)text+=t('already');
+    $('ovTitle').textContent=t('dailyT');$('ovBtn').textContent=t('ok');
+  }else if(won&&long){
+    const had=P.long.stars[cur.n]||0,pay=coinsFor(had,stars);P.coins+=pay;
+    P.long.stars[cur.n]=Math.max(had,stars);
+    if(cur.n>=P.long.level)P.long.level=cur.n+1;
+    text+=t('total',totalStars())+(pay?t('coinsPlus',pay):'');
+    $('ovTitle').textContent=t('longT',cur.n);$('ovBtn').textContent=t('next');
+  }else if(won){
+    const had=P.stars[cur.n]||0,pay=coinsFor(had,stars);P.coins+=pay;
+    P.stars[cur.n]=Math.max(had,stars);
+    if(cur.n>=P.level)P.level=cur.n+1;
+    text+=t('total',totalStars())+(pay?t('coinsPlus',pay):'');
+    if(cur.n%WORLD_SIZE===0)text+=t('newWorld',worldName(worldOf(cur.n+1)));
+    $('ovTitle').textContent=t('clearedT',cur.n);$('ovBtn').textContent=t('next');
+  }else{$('ovTitle').textContent=t('lost');$('ovBtn').textContent=t('again')}
+  $('ovText').textContent=text;
+  if(won){
+    P.wins=(P.wins|0)+1;save();confetti();
+    [523,659,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.12,i*.09));
+    try{if(ADS)ADS.levelFinished(P.wins)}catch(e){}
+  }else tone(196,.45,'sawtooth',.06);
+  S.won=won;draw();
+  $('overlay').classList.add('show');$('ovBtn').focus();
+}
+// Time attack only. The clock ran out: start a new run, or (once per run) watch an ad and carry on with more time.
+function timeUp(){
+  S.over=true;S.timeout=true;S.won=false;S.time=0;
+  $('ovStars').innerHTML='';$('ovTitle').textContent=t('timeUp');$('ovText').textContent=t('rushText',cur.round-1,P.rush.best)+(cur.newBest?t('rushNew'):'');
+  $('ovBtn').textContent=t('again');$('ovCoinBtn').hidden=true;$('ovAdBtn').hidden=!ADS||cur.adUsed;$('ovAdBtn').textContent=t('adTime',AD_TIME);
+  $('ovHomeBtn').hidden=false;$('ovDareBtn').hidden=true;$('ovHomeBtn').textContent=t('home');
+  tone(196,.45,'sawtooth',.06);draw();
+  $('overlay').classList.add('show');$('ovBtn').focus();
+}
+const dialogOpen=()=>!$('helpBox').hidden||!$('exitBox').hidden||!$('shopBox').hidden||!$('duelBox').hidden;
+let lastTick=performance.now();
+setInterval(()=>{
+  const now=performance.now(),dt=Math.min(1,(now-lastTick)/1000);lastTick=now;
+  if(screen!=='game'||!S||S.over||document.hidden||dialogOpen()||S.tiles.size===0)return;
+  S.spent+=dt;if(S.count)clock();if(!S.timed)return;   // every board is measured, but only the cup and challenges show it
+  S.time-=dt;if(S.time<=0)timeUp();else clock();
+},250);
+$('ovBtn').addEventListener('click',()=>{
+  if(!S.won)return cur.type==='rush'?newRush():start();
+  if(cur.duel)return S.beat&&CAN_DARE?dare():start();
+  if(cur.type==='week')return show('week');
+  if(cur.type==='daily')return show('cal');
+  play({type:cur.type,n:cur.n+1});
+});
+$('ovHomeBtn').addEventListener('click',()=>show('home'));
+$('ovDareBtn').addEventListener('click',()=>dare());
+// Sends the board just cleared, with this score, as a link. The app opens the share sheet; a browser shares or copies.
+async function dare(){
+  if(!S||!S.won)return;
+  const url=DARE_URL+dareCode(cur,S.pts,S.sec),text=t('dareMsg',S.pts,mmss(S.sec)),say=x=>{$('msg').textContent=x};
+  if(ADS&&ADS.shareText){try{ADS.shareText(text+' '+url)}catch(e){}return}
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({text,url});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(text+' '+url);say(t('copied'))}catch(e){say(url)}
+}
+// Opens a challenge from a link: asks first, then plays the same board.
+let pending=null;
+window.onChallenge=code=>{
+  const c=readDare(code);if(!c){if(screen==='home')$('homeMsg').textContent=t('badDare');return}
+  pending=c;for(const id of ['helpBox','shopBox','exitBox'])modal(id,false);
+  $('duelText').textContent=t('duelP',c.duel.pts,mmss(c.duel.sec));modal('duelBox',true);
+};
+$('duelNo').addEventListener('click',()=>{pending=null;modal('duelBox',false)});
+$('duelYes').addEventListener('click',()=>{modal('duelBox',false);if(pending)play(pending);pending=null});
+$('ovAdBtn').addEventListener('click',()=>{if(ADS)ADS.showRewarded(S.timeout?'time':'heart')});
+// Out of hearts: coins buy one more heart and the round carries on where it stopped.
+const stuck=()=>S&&S.over&&!S.won&&!S.timeout&&S.hearts<=0&&S.tiles.size>0;
+function revive(){S.hearts=1;S.over=false;$('overlay').classList.remove('show');draw()}
+$('ovCoinBtn').addEventListener('click',()=>{if(stuck()&&spend(COST_HEART))revive()});
+// Called by the Android app after a rewarded ad was watched to the end, or when no ad could be shown.
+window.onAdReward=kind=>{
+  if(kind==='hint'){P.hints+=AD_HINTS;save();if(S)draw();drawHome()}
+  else if(kind==='heart'&&stuck())revive();
+  else if(kind==='time'&&S&&S.over&&S.timeout&&S.tiles.size>0){cur.adUsed=true;S.time=AD_TIME;S.timeout=false;S.over=false;lastTick=performance.now();$('overlay').classList.remove('show');draw()}
+};
+window.onAdUnavailable=()=>{$('msg').textContent=t('noAd')};
+// Called by the Android app when the store price is known or the purchase went through.
+window.onStoreChanged=()=>{claimStarter();drawHome();if(!$('shopBox').hidden)drawShop();if(screen==='styles')drawStyles()};
+// Called by the Android app once per bought pack, after the store has confirmed it.
+window.onPurchase=(id,quantity)=>{
+  const n=HINT_PACKS[id],c=COIN_PACKS[id],q=Math.max(1,quantity|0);if(!n&&!c)return;
+  if(n)P.hints+=n*q;else P.coins+=c*q;
+  save();if(S)draw();drawHome();$('homeMsg').textContent=t('thanks');
+  if(!$('shopBox').hidden){drawShop();$('shopMsg').textContent=t('thanks')}
+  if(screen==='styles')drawStyles();
+};
+// Android back button: returns true when the page handled it (false lets the app close).
+// On the home screen it asks before closing instead of leaving at once.
+const canExit=!!(ADS&&ADS.exitApp);
+function modal(id,on){$(id).hidden=!on;if(on){const b=$(id).querySelector('.row button');if(b)b.focus()}}
+const backTo=()=>!cur||cur.duel?'home':cur.type==='daily'?'cal':cur.type==='week'?'week':'home';
+window.onBack=()=>{
+  if(!$('helpBox').hidden){modal('helpBox',false);return true}
+  if(!$('exitBox').hidden){modal('exitBox',false);return true}
+  if(!$('shopBox').hidden){modal('shopBox',false);return true}
+  if(!$('duelBox').hidden){pending=null;modal('duelBox',false);return true}
+  if(screen==='home'){if(!canExit)return false;modal('exitBox',true);return true}
+  show(screen==='game'?backTo():'home');return true;
+};
+$('fixBtn').addEventListener('click',()=>{
+  if(!canRepair(streakLast(),P.daily.streak,dayBefore())||!spend(COST_STREAK))return;
+  P.daily.saved=yesterday();save();drawHome();$('homeMsg').textContent=t('fixDone');
+});
+$('exitNo').addEventListener('click',()=>modal('exitBox',false));
+$('exitYes').addEventListener('click',()=>{try{ADS.exitApp()}catch(e){}});
+$('helpBtn').addEventListener('click',()=>modal('helpBox',true));
+$('helpOk').addEventListener('click',()=>{modal('helpBox',false);if(!P.seenHelp){P.seenHelp=true;save()}});
+// Rate, share and the privacy policy open outside the game, so they only show inside the Android app.
+$('links').hidden=!(ADS&&ADS.rateApp&&ADS.shareApp&&ADS.openPrivacy);
+$('rateBtn').addEventListener('click',()=>{try{ADS.rateApp()}catch(e){}});
+$('shareBtn').addEventListener('click',()=>{try{ADS.shareApp(t('shareText'))}catch(e){}});
+$('privacyBtn').addEventListener('click',()=>{try{ADS.openPrivacy()}catch(e){}});
+
+$('restartBtn').addEventListener('click',()=>cur.type==='rush'?newRush():start());
+for(const id of ['levelsBack','stylesBack','calBack','weekBack'])$(id).addEventListener('click',()=>show('home'));
+$('gameBack').addEventListener('click',()=>show(backTo()));
+$('longBtn').addEventListener('click',()=>play({type:'long',n:P.long.level}));
+$('rushBtn').addEventListener('click',newRush);
+$('weekBtn').addEventListener('click',()=>show('week'));
+$('weekPlay').addEventListener('click',()=>playWeek(weekNext()));
+$('calPlay').addEventListener('click',()=>play({type:'daily',date:today()}));
+$('calPrev').addEventListener('click',()=>{if(--calM<0){calM=11;calY--}drawCal()});
+$('calNext').addEventListener('click',()=>{if(++calM>11){calM=0;calY++}drawCal()});
+$('playBtn').addEventListener('click',()=>play({type:'level',n:P.level}));
+$('dailyBtn').addEventListener('click',()=>{const d=new Date();calY=d.getFullYear();calM=d.getMonth();show('cal')});
+$('levelsBtn').addEventListener('click',()=>{page=worldOf(P.level);show('levels')});
+$('stylesBtn').addEventListener('click',()=>show('styles'));
+$('pgPrev').addEventListener('click',()=>{page--;drawLevels()});
+$('pgNext').addEventListener('click',()=>{page++;drawLevels()});
+$('shopBtn').addEventListener('click',()=>openShop());
+$('shopClose').addEventListener('click',()=>modal('shopBox',false));
+$('soundBtn').addEventListener('click',()=>{P.muted=!P.muted;save();drawHome()});
+$('musicBtn').addEventListener('click',()=>{P.music=!P.music;save();drawHome()});
+$('langBtn').addEventListener('click',()=>{P.lang=LANGS[(LANGS.indexOf(P.lang)+1)%LANGS.length];save();words()});
+$('hintBtn').addEventListener('click',()=>{
+  $('msg').textContent='';
+  if(S.over)return;
+  if(P.hints<=0){if(ADS)ADS.showRewarded('hint');return}
+  for(const [k,tl] of S.tiles){
+    if(S.long?rayCells(S.n,S.occ,tl.r,tl.c,tl.dir):!locked(tl)&&trace(S.n,occupiedExcept(k),S.B,tl.r,tl.c,tl.dir).exit){
+      P.hints--;S.used++;save();draw();tl.el.classList.remove('hint');void tl.el.offsetWidth;tl.el.classList.add('hint');return;
+    }
+  }
+});
+// Puts the chosen language into every fixed label, then redraws the open screen.
+function words(){
+  document.documentElement.lang=P.lang;
+  const set={tag:'tag',playT:'play',dailyT:'daily',longT:'long',rushT:'rush',calTitle:'daily',levelsT:'levels',stylesT:'styles',shopT:'shop',shopTitle:'shop',shopClose:'ok',helpT:'help',helpSub:'helpSub',soundT:'sound',musicT:'music',langT:'lang',
+    rateBtn:'rate',shareBtn:'share',privacyBtn:'privacy',stylesTitle:'styles',stylesHow:'stylesHow',helpTitle:'help',helpOk:'ok',exitTitle:'exitT',exitText:'exitP',exitNo:'stay',exitYes:'exit',weekT:'week',weekTitle:'week',duelTitle:'duelT',duelNo:'later',duelYes:'accept'};
+  for(const id in set)$(id).textContent=t(set[id]);
+  $('helpList').innerHTML=t('steps').map(x=>'<li>'+x+'</li>').join('');
+  for(const id of ['gameBack','levelsBack','stylesBack','calBack','weekBack'])$(id).setAttribute('aria-label',t('back'));
+  drawHome();
+}
+words();show('home');
+if(!P.seenHelp&&P.level<=1)modal('helpBox',true);
+{ // a challenge in the address is taken once, so a reload does not ask again
+  const c=new URLSearchParams(location.search).get('c');
+  if(c){try{history.replaceState(null,'',location.pathname)}catch(e){}window.onChallenge(c)}
+}
+}
+</script>
+<script>(()=>{const L={en:'Get it on Google Play',tr:'Google Play\u2019den indir',es:'Desc\u00e1rgalo en Google Play',pt:'Baixe no Google Play',de:'Bei Google Play laden',fr:'Disponible sur Google Play'},a=document.getElementById('gp'),f=()=>a.textContent=L[(document.documentElement.lang||'en').slice(0,2)]||L.en;f();new MutationObserver(f).observe(document.documentElement,{attributes:true,attributeFilter:['lang']})})()</script></body>
+</html>

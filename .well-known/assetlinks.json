@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.byadyge.tilecochet",
+      "sha256_cert_fingerprints": ["73:7A:2B:8E:1E:6D:E6:F2:92:42:74:12:B8:D3:9E:4D:9C:29:87:09:76:11:27:4A:6E:89:B3:9A:A2:2D:DD:9F"]
+    }
+  }
+]
